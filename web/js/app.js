@@ -10,11 +10,46 @@ import { parseQuery, plainTerms, matches as queryMatches, checklistStats, fold, 
 import { initSecureClipboard } from './clipboard.js';
 import { BUILTIN as BUILTIN_TEMPLATES, fill as fillTemplate } from './templates.js';
 import { initNoteLinks, NOTE_HREF_RE } from './notelinks.js';
+import { icon, applyIcons } from './icons.js';
 import { diff, diffHtml, diffStats, htmlToPlain } from './diff.js';
 import { initEmbeds, LANG_RE } from './embeds.js';
 import * as bio from './bio.js';
 import * as importers from './importers.js';
 import { t as T, tp as Tp, lang, locale, langPref, setLang, translateDom } from './i18n.js';
+
+/* ---------- theme (light / dark / automatic) and platform ---------- */
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const themePref = () => { try { return localStorage.getItem('sc.theme') || 'auto'; } catch { return 'auto'; } };
+const darkMq = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const p = themePref();
+  const dark = p === 'dark' || (p === 'auto' && darkMq.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  // desktop: native title bar in the same theme (null = follow the system)
+  try { window.__TAURI__?.window.getCurrentWindow().setTheme(p === 'auto' ? null : p).catch(() => {}); } catch { /* not available */ }
+}
+applyTheme();
+darkMq.addEventListener('change', applyTheme);
+if (IS_MAC) document.body.classList.add('mac');
+
+/* Notebook colours (chosen per notebook; default derived from the id) */
+const NB_COLORS = ['#3B82F6', '#F97316', '#16A34A', '#DB2777', '#0D9488', '#7C3AED', '#D97706', '#64748B'];
+const NB_COLORS_DARK = { '#3B82F6': '#60A5FA', '#F97316': '#FB923C', '#16A34A': '#4ADE80', '#DB2777': '#F472B6',
+  '#0D9488': '#2DD4BF', '#7C3AED': '#A78BFA', '#D97706': '#FBBF24', '#64748B': '#94A3B8' };
+function nbBase(nb) {
+  if (NB_COLORS.includes(nb.color)) return nb.color;
+  let h = 0; for (const ch of nb.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return NB_COLORS[h % NB_COLORS.length];
+}
+function nbColor(nbOrId) {
+  const nb = typeof nbOrId === 'string' ? state.items.get(nbOrId) : nbOrId;
+  if (!nb) return 'var(--muted)';
+  const c = nbBase(nb);
+  return document.documentElement.dataset.theme === 'dark' ? NB_COLORS_DARK[c] : c;
+}
+const nbDot = nbOrId => { const d = el('span', { class: 'nb-dot' }); d.style.setProperty('--nb', nbColor(nbOrId)); return d; };
+/** Text without leading emoji (labels that now get a vector icon). */
+const noEmoji = t => String(t).replace(/^[\p{Extended_Pictographic}☀-➿️‍\s]+/u, '');
+const withIcon = (name, text, size = 17) => el('span', {}, icon(name, size), el('span', {}, noEmoji(text)));
 
 const $ = s => document.querySelector(s);
 const state = {
@@ -54,7 +89,7 @@ const settings = {
   /** seconds in the background before locking: -1 = never, 0 = immediately */
   get lockHide() { const v = localStorage.getItem('sc.lockHide'); return v == null ? 60 : Number(v); },
   set lockHide(v) { localStorage.setItem('sc.lockHide', String(v)); },
-  get quickKey() { const v = localStorage.getItem('sc.quickKey'); return v == null ? 'Ctrl+Alt+N' : v; },
+  get quickKey() { const v = localStorage.getItem('sc.quickKey'); return v == null ? 'CommandOrControl+Alt+N' : v; },
   set quickKey(v) { localStorage.setItem('sc.quickKey', v.trim()); },
 };
 
@@ -438,7 +473,7 @@ function renderSidebar() {
   const all = notes();
   const allBtn = document.querySelector('[data-nb="__all"]');
   allBtn.classList.toggle('active', state.currentNb === '__all' && !activeSearchId() && !activeTag());
-  allBtn.replaceChildren(T('📒 Tutte le note'), el('span', { class: 'count' }, String(all.length)));
+  allBtn.replaceChildren(withIcon('notes', T('📒 Tutte le note')), el('span', { class: 'count' }, String(all.length)));
 
   // Notebooks as a tree (sub-notebooks), with drag and drop of notes and notebooks
   const list = $('#nb-list');
@@ -450,21 +485,22 @@ function renderSidebar() {
     const count = all.filter(n => ids.has(n.notebookId)).length;
     const active = state.currentNb === nb.id;
     const closed = collapsed.has(nb.id);
-    const lockIcon = nb.protected ? (state.nbKeys.has(nb.id) ? '🔓' : '🔒') : '';
+    const lockIcon = nb.protected ? icon(state.nbKeys.has(nb.id) ? 'lock-open' : 'lock', 13) : null;
     const btn = el('button', {
       class: 'nav-item nb-item' + (active ? ' active' : ''), draggable: 'true', 'data-nb-id': nb.id,
       style: `padding-left:${10 + depth * 14}px`, onclick: () => selectNb(nb.id),
     },
       el('span', { class: 'nb-label' },
         el('span', { class: 'nb-tog' + (kids.length ? '' : ' none'), title: closed ? T('Espandi') : T('Comprimi'),
-          onclick: e => { e.stopPropagation(); if (kids.length) toggleNb(nb.id); } }, kids.length ? (closed ? '▸' : '▾') : ''),
-        (closed || !kids.length ? '📁 ' : '📂 ') + nb.name + (lockIcon ? ' ' + lockIcon : '')),
+          onclick: e => { e.stopPropagation(); if (kids.length) toggleNb(nb.id); } }, kids.length ? icon(closed ? 'chevron-right' : 'chevron-down', 13) : ''),
+        nbDot(nb), el('span', { class: 'nb-name' }, nb.name), lockIcon),
       active
         ? el('span', { class: 'nb-acts' },
-            el('span', { class: 'count', title: T('Nuovo sottoquaderno'), onclick: e => { e.stopPropagation(); addNb(nb.id); } }, '＋'),
-            el('span', { class: 'count', title: T('Password del quaderno'), onclick: e => { e.stopPropagation(); nbPasswordMenu(nb); } }, '🔑'),
-            el('span', { class: 'count', title: T('Rinomina'), onclick: e => { e.stopPropagation(); renameNb(nb); } }, '✎'),
-            el('span', { class: 'count', title: T('Elimina'), onclick: e => { e.stopPropagation(); removeNb(nb); } }, '✕'))
+            el('span', { class: 'count', title: T('Nuovo sottoquaderno'), onclick: e => { e.stopPropagation(); addNb(nb.id); } }, icon('plus', 14)),
+            el('span', { class: 'count', title: T('Colore del quaderno'), onclick: e => { e.stopPropagation(); nbColorMenu(nb, e.currentTarget); } }, icon('palette', 14)),
+            el('span', { class: 'count', title: T('Password del quaderno'), onclick: e => { e.stopPropagation(); nbPasswordMenu(nb); } }, icon('key', 14)),
+            el('span', { class: 'count', title: T('Rinomina'), onclick: e => { e.stopPropagation(); renameNb(nb); } }, icon('more', 14)),
+            el('span', { class: 'count', title: T('Elimina'), onclick: e => { e.stopPropagation(); removeNb(nb); } }, icon('x', 14)))
         : el('span', { class: 'count' }, String(count)));
     list.append(btn);
     if (!closed) kids.forEach(k => addNode(k, depth + 1));
@@ -479,7 +515,7 @@ function renderSidebar() {
     class: 'nav-item tag-item' + (curTag && fold(curTag) === fold(t.name) ? ' active' : ''),
     title: T("Note con il tag “{0}”", t.name),
     onclick: () => applySearch(curTag && fold(curTag) === fold(t.name) ? '' : tagQuery(t.name)),
-  }, el('span', {}, '# ' + t.name), el('span', { class: 'count' }, String(t.count)))));
+  }, el('span', {}, icon('tag', 15), el('span', {}, t.name)), el('span', { class: 'count' }, String(t.count)))));
 
   // Saved searches
   const ss = savedSearches();
@@ -488,7 +524,7 @@ function renderSidebar() {
   $('#ss-list').replaceChildren(...ss.map(x => el('button', {
     class: 'nav-item' + (x.id === curSs ? ' active' : ''), title: x.query,
     onclick: () => applySearch(x.id === curSs ? '' : x.query),
-  }, el('span', {}, '🔎 ' + x.name),
+  }, el('span', {}, icon('search', 15), el('span', {}, x.name)),
     x.id === curSs
       ? el('span', { class: 'count', title: T('Elimina la ricerca salvata'), onclick: e => { e.stopPropagation(); removeSavedSearch(x); } }, '✕')
       : null)));
@@ -497,11 +533,11 @@ function renderSidebar() {
   const pendingRem = all.filter(n => n.remindAt && !n.reminderDone);
   const overdue = pendingRem.filter(n => n.remindAt <= Date.now()).length;
   remBtn.classList.toggle('active', state.currentNb === '__reminders');
-  remBtn.replaceChildren(T('⏰ Promemoria'), pendingRem.length ? el('span', { class: 'count' + (overdue ? ' due' : '') }, String(pendingRem.length)) : '');
+  remBtn.replaceChildren(withIcon('alarm', T('⏰ Promemoria')), pendingRem.length ? el('span', { class: 'count' + (overdue ? ' due' : '') }, String(pendingRem.length)) : '');
   const trashBtn = document.querySelector('[data-nb="__trash"]');
   const tn = trashedNotes().length;
   trashBtn.classList.toggle('active', state.currentNb === '__trash');
-  trashBtn.replaceChildren(T('🗑 Cestino'), tn ? el('span', { class: 'count' }, String(tn)) : '');
+  trashBtn.replaceChildren(withIcon('trash', T('🗑 Cestino')), tn ? el('span', { class: 'count' }, String(tn)) : '');
 }
 
 const tagQuery = name => 'tag:' + (/\s/.test(name) ? `"${name}"` : name);
@@ -542,7 +578,7 @@ function renderList() {
   $('#trash-head').hidden = !inTrash;
   $('#btn-empty-trash').disabled = !trashedNotes().length;
   $('#btn-save-search').hidden = !state.query.trim() || inTrash;
-  $('#btn-save-search').textContent = activeSearchId() ? '★' : '☆';
+  $('#btn-save-search').classList.toggle('on', !!activeSearchId());
   list.replaceChildren();
   if (!items.length) {
     list.append(el('div', { class: 'list-empty' },
@@ -555,7 +591,7 @@ function renderList() {
   for (const n of items) {
     const { text, ocr } = noteTexts(n);
     const hasImg = /<img\s/i.test(n.html || '');
-    let snippet = (hasImg ? '🖼 ' : '') + (text.slice(0, 100) || (ocr ? '🔤 ' + ocr.slice(0, 90) : '—'));
+    let snippet = text.slice(0, 160) || (ocr ? ocr.slice(0, 150) : (hasImg ? '🖼' : '—'));
     if (n.protected && !state.plainHtml.has(n.id)) snippet = n.protected.nb ? T('🔒 Nel quaderno protetto') : T('🔑 Nota protetta');
     // untitled: use the beginning of the text (or of the text recognised in the image)
     const autoTitle = !n.title && !n.protected ? (text || ocr).slice(0, 60) : '';
@@ -570,15 +606,16 @@ function renderList() {
       const left = Math.max(0, Math.ceil((n.trashedAt + TRASH_DAYS * 86_400_000 - Date.now()) / 86_400_000));
       meta.push(T("eliminata {0} · ancora {1} g", fmtDate(n.trashedAt), left));
     } else {
+      if (n.notebookId && state.items.get(n.notebookId) && state.currentNb === '__all') meta.push(el('span', { class: 'nbm' }, nbDot(n.notebookId), state.items.get(n.notebookId).name), '·');
       meta.push(fmtDate(n.updatedAt));
       if (n.remindAt) {
         const due = n.remindAt <= Date.now() && !n.reminderDone;
         meta.push(el('span', { class: 'rem' + (n.reminderDone ? ' done' : due ? ' due' : ''), title: T('Promemoria') },
-          (n.reminderDone ? '✅ ' : '⏰ ') + fmtDate(n.remindAt)));
+          fmtDate(n.remindAt)));
       }
-      if (hasConflict(n)) meta.push(el('span', { class: 'conf-mini', title: T('Conflitto di sincronizzazione da risolvere') }, T('⚠ conflitto')));
+      if (hasConflict(n)) meta.push(el('span', { class: 'conf-mini', title: T('Conflitto di sincronizzazione da risolvere') }, noEmoji(T('⚠ conflitto'))));
       const c = checklistStats(readableHtml(n));
-      if (c.total) meta.push(el('span', { class: 'todo' + (c.open ? '' : ' done'), title: T('Voci spuntate') }, `☑ ${c.total - c.open}/${c.total}`));
+      if (c.total) meta.push(el('span', { class: 'todo' + (c.open ? '' : ' done'), title: T('Voci spuntate') }, `${c.total - c.open}/${c.total}`));
       for (const t of (n.tags || []).slice(0, 3)) meta.push(el('span', { class: 'tag-mini' }, '#' + t));
     }
     const metaEl = el('div', { class: 'd' });
@@ -588,8 +625,8 @@ function renderList() {
       el('button', {
         class: 'del', title: inTrash ? T('Elimina definitivamente') : T('Sposta nel cestino'),
         onclick: e => { e.stopPropagation(); inTrash ? purgeNote(n.id) : deleteNote(n.id); },
-      }, inTrash ? '✕' : '🗑'),
-      el('div', { class: 't' + (autoTitle ? ' auto' : '') }, (n.pinned && !inTrash ? '📌 ' : '') + (n.title || autoTitle || T('Senza titolo'))),
+      }, icon(inTrash ? 'x' : 'trash', 15)),
+      el('div', { class: 't' + (autoTitle ? ' auto' : '') }, n.pinned && !inTrash ? icon('pin', 13) : '', el('span', {}, n.title || autoTitle || T('Senza titolo'))),
       el('div', { class: 's' }, snippet),
       metaEl));
   }
@@ -601,6 +638,28 @@ function renderNbSelect() {
     ...nbFlat().map(({ nb, depth }) => el('option', { value: nb.id }, '\u00a0\u00a0'.repeat(depth) + nb.name + (nb.protected ? ' 🔒' : ''))));
   const cur = state.items.get(state.currentId);
   sel.value = cur?.notebookId || '';
+  updateNbDot();
+}
+function updateNbDot() {
+  const id = $('#note-nb').value;
+  $('#note-nb-dot').style.setProperty('--nb', id ? nbColor(id) : 'var(--line-2)');
+}
+/** Colour picker for a notebook. */
+function nbColorMenu(nb, anchor) {
+  const r = anchor.getBoundingClientRect();
+  const box = el('div', { class: 'color-swatches' }, ...NB_COLORS.map(c => {
+    const b = el('button', { type: 'button', class: nbBase(nb) === c ? 'on' : '', title: c, 'aria-label': c,
+      onclick: async () => { pop.remove(); await saveItem({ ...state.items.get(nb.id), color: c }); renderAll(); } });
+    b.style.setProperty('--nb', document.documentElement.dataset.theme === 'dark' ? NB_COLORS_DARK[c] : c);
+    return b;
+  }));
+  const pop = el('div', { class: 'ctx-menu' }, el('div', { class: 'ctx-title' }, T('Colore del quaderno')), box);
+  pop.style.minWidth = '0';
+  document.body.append(pop);
+  pop.style.left = `${Math.min(r.left, innerWidth - pop.offsetWidth - 8)}px`;
+  pop.style.top = `${r.bottom + 6}px`;
+  const close = e => { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener('mousedown', close, true); } };
+  setTimeout(() => document.addEventListener('mousedown', close, true), 0);
 }
 
 /* ---------- notebooks ---------- */
@@ -647,7 +706,9 @@ async function addNb(parentId = null) {
   const parent = parentId ? state.items.get(parentId) : null;
   const name = prompt(parent ? T("Nuovo sottoquaderno di \"{0}\":", parent.name) : T('Nome del nuovo quaderno:'));
   if (!name?.trim()) return;
-  const nb = await saveItem({ id: C.randomId(), type: 'notebook', name: name.trim(), parentId: parentId || null });
+  const used = new Set(notebooks().map(nbBase));
+  const color = NB_COLORS.find(c => !used.has(c)) || NB_COLORS[notebooks().length % NB_COLORS.length];
+  const nb = await saveItem({ id: C.randomId(), type: 'notebook', name: name.trim(), parentId: parentId || null, color });
   if (parentId) { const c = collapsedNbs(); c.delete(parentId); localStorage.setItem('sc.collapsed', JSON.stringify([...c])); }
   state.currentNb = nb.id;
   renderAll();
@@ -803,7 +864,7 @@ function setTrashMode(n) {
   $('#trash-bar').hidden = !t;
   if (t) {
     const left = Math.max(0, Math.ceil((n.trashedAt + TRASH_DAYS * 86_400_000 - Date.now()) / 86_400_000));
-    $('#trash-info').textContent = Tp(left, '🗑 Nel cestino dal {1}: verrà cancellata tra {0} giorno.', '🗑 Nel cestino dal {1}: verrà cancellata tra {0} giorni.', fmtDate(n.trashedAt));
+    $('#trash-info').textContent = noEmoji(Tp(left, '🗑 Nel cestino dal {1}: verrà cancellata tra {0} giorno.', '🗑 Nel cestino dal {1}: verrà cancellata tra {0} giorni.', fmtDate(n.trashedAt)));
   }
   editor.contentEditable = t ? 'false' : 'true';
   $('#toolbar').classList.toggle('disabled', t);
@@ -911,7 +972,7 @@ async function quickNote() {
   editor.focus();
 }
 document.addEventListener('keydown', e => {
-  if (e.ctrlKey && e.altKey && !e.shiftKey && e.key.toLowerCase() === 'n') { e.preventDefault(); quickNote(); }
+  if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && (e.key.toLowerCase() === 'n' || e.code === 'KeyN')) { e.preventDefault(); quickNote(); }
 });
 
 /** Move the note to the trash (it can be restored for 30 days, from your other devices too). */
@@ -1161,7 +1222,7 @@ async function saveCurrent() {
   renderList(); renderSidebar();
 }
 $('#note-title').addEventListener('input', scheduleSave);
-$('#note-nb').addEventListener('change', scheduleSave);
+$('#note-nb').addEventListener('change', () => { updateNbDot(); scheduleSave(); });
 $('#editor').addEventListener('input', scheduleSave);
 
 /** HTML of the note without the temporary interface states (image selection, OCR in progress). */
@@ -1686,8 +1747,11 @@ editor.addEventListener('drop', async e => {
 
 /* ---------- Drive sync ---------- */
 function updateSyncStatus(text) {
-  $('#sync-status').textContent = text ||
+  const s = text ||
     (drive.isConnected() ? T('Drive: collegato') : settings.driveLinked ? T('Drive: da riconnettere') : T('Drive: non collegato'));
+  const short = s.replace(/^Drive:\s*/, '');
+  $('#sync-status').textContent = short.charAt(0).toUpperCase() + short.slice(1);
+  $('#sync-status').title = s;
 }
 
 function scheduleSync() {
@@ -2044,13 +2108,13 @@ function renderNoteBanners(n) {
   box.replaceChildren();
   if (hasConflict(n)) {
     box.append(el('div', { class: 'banner warn' },
-      el('span', {}, T('⚠ Questa nota è stata modificata anche su un altro dispositivo prima della sincronizzazione.')),
+      icon('files', 16), el('span', {}, noEmoji(T('⚠ Questa nota è stata modificata anche su un altro dispositivo prima della sincronizzazione.'))),
       el('button', { class: 'small primary', onclick: () => openConflict(n.id) }, T('Confronta e scegli'))));
   }
   if (n.remindAt && !n.trashedAt) {
     const due = n.remindAt <= Date.now() && !n.reminderDone;
     box.append(el('div', { class: 'banner ' + (n.reminderDone ? 'done' : due ? 'due' : 'info') },
-      el('span', {}, (n.reminderDone ? T('✅ Promemoria fatto: ') : due ? T('⏰ Promemoria scaduto: ') : T('⏰ Promemoria: ')) + fmtDate(n.remindAt)),
+      icon('alarm', 16), el('span', {}, noEmoji(n.reminderDone ? T('✅ Promemoria fatto: ') : due ? T('⏰ Promemoria scaduto: ') : T('⏰ Promemoria: ')) + fmtDate(n.remindAt)),
       el('button', { class: 'small', onclick: () => setReminder(n.id, n.remindAt, !n.reminderDone) }, n.reminderDone ? T('Riapri') : T('✓ Fatto')),
       el('button', { class: 'small', onclick: openReminder }, T('Modifica'))));
   }
@@ -2594,7 +2658,14 @@ if (drive.isDesktop) {
 
 /* ---------- interface language ---------- */
 document.documentElement.lang = lang;
+applyIcons(document);
 translateDom(document.body);
+$('#theme-select').value = themePref();
+$('#theme-select').addEventListener('change', e => {
+  try { localStorage.setItem('sc.theme', e.target.value); } catch { /* storage not available */ }
+  applyTheme(); renderAll();
+});
+darkMq.addEventListener('change', () => { if (state.key) renderAll(); });
 for (const slot of document.querySelectorAll('.lang-slot')) {
   const sel = el('select', { class: 'lang-select', title: 'Lingua / Language', onchange: e => setLang(e.target.value) },
     el('option', { value: 'auto' }, T('Automatica (lingua del sistema)')),

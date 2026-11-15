@@ -2,8 +2,6 @@
 
 *English · [Italiano](README.it.md)*
 
-> A secret note tool, like Evernote or OneNote, vibe coded, with an eye on security.
-
 A notes app with rich text, images, OCR, notebooks and search. Everything is encrypted **on the device**
 before it touches the disk or Google Drive. The same code (`web/`) runs:
 - as a **Windows desktop app** (Tauri): `.exe` / installer, no server to start;
@@ -41,6 +39,20 @@ After about 10 minutes download the `SecretClip-windows` artifact with the exe a
   clipboard, and when time is up it's erased only if the clipboard still holds it.
 - Local data lives in `%LOCALAPPDATA%\it.secretclip.app`, separate from the web version's:
   the two stay aligned through the Drive sync.
+
+### macOS (unsigned build via GitHub Actions)
+Open **Actions → Build macOS → Run workflow**: after about 15 minutes download the `SecretClip-macos` artifact,
+which contains a universal `.dmg` (Apple Silicon + Intel, macOS 11 or later). The app is not signed with an
+Apple Developer ID, so the first time Gatekeeper blocks it: right click on the app → **Open**, or run
+`xattr -cr /Applications/SecretClip.app`. On the Mac the quick-note shortcut is **⌘⌥N**, the window uses the
+native traffic lights over the sidebar, and every shortcut shown in the interface uses ⌘.
+Not available on the Mac app: Touch ID unlock and the exclusion from clipboard history (Windows-only features).
+
+## Look and themes
+Modern interface with the Inter typeface and Lucide icons (both bundled in `web/vendor`, nothing loaded from the web).
+**Settings → Appearance → Theme**: Automatic (follows the system), Light or Dark; on the desktop app the window title
+bar follows too. Each notebook has its own colour (palette button next to the notebook name), shown in the sidebar,
+in the note list and in the editor.
 
 ## Web version (PWA)
 ```bash
@@ -234,6 +246,7 @@ web/                  the app itself (identical for desktop and web)
   js/importers.js     Evernote/Joplin/Markdown/zip import, Markdown export
   sw.js               offline cache, Android share target, notification clicks
   vendor/tesseract/   WebAssembly OCR engine + ita/eng models (Apache 2.0), loaded only on first use
+  vendor/inter, lucide   Inter typeface (OFL) and Lucide icons (ISC), used by js/icons.js
   vendor/pdfjs, katex, mermaid, hljs, fflate, marked   open source libraries, loaded only on first use
 ```
 

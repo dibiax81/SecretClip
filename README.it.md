@@ -38,6 +38,20 @@ Dopo circa 10 minuti scarichi l'artifact `SecretClip-windows` con exe e installe
 - I dati locali stanno in `%LOCALAPPDATA%\it.secretclip.app`, separati da quelli della versione web:
   i due mondi si allineano tramite la sync su Drive.
 
+### macOS (build non firmata con GitHub Actions)
+Apri **Actions → Build macOS → Run workflow**: dopo circa 15 minuti scarichi l'artifact `SecretClip-macos`, che
+contiene un `.dmg` universale (Apple Silicon + Intel, macOS 11 o successivo). L'app non è firmata con un Apple
+Developer ID, quindi la prima volta Gatekeeper la blocca: clic destro sull'app → **Apri**, oppure
+`xattr -cr /Applications/SecretClip.app`. Sul Mac la scorciatoia della nota rapida è **⌘⌥N**, la finestra usa i
+semafori nativi sopra la barra laterale e tutte le scorciatoie mostrate nell'interfaccia usano ⌘.
+Non disponibili nell'app Mac: sblocco con Touch ID ed esclusione dalla cronologia appunti (funzioni solo Windows).
+
+## Aspetto e temi
+Interfaccia moderna con font Inter e icone Lucide (entrambi inclusi in `web/vendor`, nulla viene caricato dal web).
+**Impostazioni → Aspetto → Tema**: Automatico (segue il sistema), Chiaro o Scuro; nell'app desktop si adegua anche
+la barra del titolo. Ogni quaderno ha un suo colore (pulsante tavolozza accanto al nome del quaderno), visibile nella
+barra laterale, nell'elenco delle note e nell'editor.
+
 ## Versione web (PWA)
 ```bash
 cd web
@@ -226,6 +240,7 @@ web/                  l'app vera e propria (identica per desktop e web)
   js/importers.js     import Evernote/Joplin/Markdown/zip, export Markdown
   js/i18n.js          lingua dell'interfaccia: T('testo italiano') → traduzione, selettore lingua
   js/i18n-en.js       dizionario inglese (chiave = testo italiano)
+  vendor/inter, lucide   font Inter (OFL) e icone Lucide (ISC), usate da js/icons.js
   vendor/pdfjs, katex, mermaid, hljs, fflate, marked   librerie open source, caricate solo al primo utilizzo
   js/app.js           UI, editor, immagini, ricerca, auto-blocco, impostazioni
   sw.js               cache offline

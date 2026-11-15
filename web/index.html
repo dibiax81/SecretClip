@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; worker-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://www.googleapis.com https://accounts.google.com/gsi/; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'none'">
-  <meta name="theme-color" content="#1f2a37">
+  <meta name="theme-color" content="#E8EBF3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111218" media="(prefers-color-scheme: dark)">
   <title>SecretClip</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -15,7 +16,7 @@
   <!-- Screen: first run -->
   <section id="screen-setup" class="screen gate" hidden>
     <div class="card">
-      <div class="logo">🔐 SecretClip</div>
+      <div class="logo"><span class="logo-tile"><i data-icon="lock" data-size="26"></i></span><span>SecretClip</span></div>
       <p class="muted">Appunti cifrati end-to-end. La password non lascia mai questo dispositivo e <strong>non è recuperabile</strong>: se la perdi, perdi le note.</p>
       <form id="form-create">
         <label>Nuova password<input type="password" id="new-pass" autocomplete="new-password" minlength="8" required></label>
@@ -35,49 +36,52 @@
   <!-- Screen: unlock -->
   <section id="screen-lock" class="screen gate" hidden>
     <div class="card">
-      <div class="logo">🔐 SecretClip</div>
+      <div class="logo"><span class="logo-tile"><i data-icon="lock" data-size="26"></i></span><span>SecretClip</span></div>
       <form id="form-unlock">
         <label>Password<input type="password" id="unlock-pass" autocomplete="current-password" required autofocus></label>
         <button type="submit" class="primary" id="btn-unlock">Sblocca</button>
       </form>
-      <button type="button" id="btn-bio-unlock" class="secondary bio-btn" hidden>🖐 Sblocca con Windows Hello / impronta</button>
+      <button type="button" id="btn-bio-unlock" class="secondary bio-btn" hidden><i data-icon="shield"></i><span>Sblocca con Windows Hello / impronta</span></button>
       <p class="error" id="unlock-error"></p>
     </div>
     <div class="lang-slot"></div>
   </section>
 
   <!-- Screen: app -->
+  <div class="mac-drag" data-tauri-drag-region></div>
   <section id="screen-app" class="screen app" hidden>
     <aside class="sidebar">
-      <div class="brand">🔐 SecretClip</div>
-      <button class="nav-item" data-nb="__all">📒 Tutte le note</button>
-      <div class="nav-title">Quaderni <button id="btn-add-nb" class="icon" title="Nuovo quaderno">＋</button></div>
+      <div class="brand" data-tauri-drag-region><span class="logo-tile small"><i data-icon="lock" data-size="17"></i></span><span class="brand-text"><b>SecretClip</b><small id="brand-state"><span class="dot ok"></span><span>Archivio sbloccato</span></small></span></div>
+      <button class="nav-item" data-nb="__all">Tutte le note</button>
+      <div class="nav-title"><span>Quaderni</span> <button id="btn-add-nb" class="icon mini" title="Nuovo quaderno"><i data-icon="plus" data-size="15"></i></button></div>
       <div id="nb-list"></div>
       <div class="nav-title" id="tag-title" hidden>Tag</div>
       <div id="tag-list"></div>
       <div class="nav-title" id="ss-title" hidden>Ricerche salvate</div>
       <div id="ss-list"></div>
-      <button class="nav-item rem-nav" data-nb="__reminders">⏰ Promemoria</button>
-      <button class="nav-item trash-nav" data-nb="__trash">🗑 Cestino</button>
+      <button class="nav-item rem-nav" data-nb="__reminders">Promemoria</button>
+      <button class="nav-item trash-nav" data-nb="__trash">Cestino</button>
       <div class="sidebar-foot">
-        <div id="sync-status" class="sync-status">Drive: non collegato</div>
-        <button id="btn-sync" class="small">⟳ Sincronizza</button>
-        <button id="btn-settings" class="small">⚙ Impostazioni</button>
-        <button id="btn-lock" class="small">🔒 Blocca</button>
+        <button id="btn-sync" class="sync-card" title="Sincronizza"><i data-icon="sync"></i><span class="sync-text"><b>Google Drive</b><span id="sync-status" class="sync-status">Drive: non collegato</span></span></button>
+        <div class="foot-row">
+          <button id="btn-settings" class="soft"><i data-icon="settings" data-size="16"></i><span>Impostazioni</span></button>
+          <button id="btn-lock" class="soft icon-only" title="Blocca" aria-label="Blocca"><i data-icon="lock" data-size="16"></i></button>
+        </div>
       </div>
     </aside>
 
     <div class="list-pane">
       <div class="list-head">
-        <button id="btn-menu" class="icon mobile-only" title="Menu">☰</button>
+        <button id="btn-menu" class="icon mobile-only" title="Menu"><i data-icon="menu"></i></button>
         <div class="search-box">
+          <i data-icon="search" data-size="16" class="search-ico"></i>
           <input type="search" id="search" placeholder="Cerca nelle note…" autocomplete="off">
-          <button id="btn-save-search" class="icon" title="Salva questa ricerca" hidden>☆</button>
-          <button id="btn-search-help" class="icon" title="Come cercare">?</button>
+          <button id="btn-save-search" class="icon" title="Salva questa ricerca" hidden><i data-icon="star" data-size="16"></i></button>
+          <button id="btn-search-help" class="icon" title="Come cercare"><i data-icon="help" data-size="16"></i></button>
         </div>
         <div class="split">
-          <button id="btn-new-note" class="primary small" title="Nuova nota (Ctrl+Alt+N)">＋ Nota</button>
-          <button id="btn-new-menu" class="primary small" title="Nuova nota da un modello">▾</button>
+          <button id="btn-new-note" class="primary small" title="Nuova nota (Ctrl+Alt+N)"><i data-icon="plus" data-size="16"></i><span>Nota</span></button>
+          <button id="btn-new-menu" class="primary small" title="Nuova nota da un modello"><i data-icon="chevron-down" data-size="15"></i></button>
         </div>
       </div>
       <div id="search-help" class="search-help" hidden></div>
@@ -89,17 +93,17 @@
     </div>
 
     <main class="editor-pane" id="editor-pane">
-      <div id="editor-empty" class="empty">Seleziona o crea una nota</div>
+      <div id="editor-empty" class="empty"><i data-icon="notes" data-size="40"></i><span>Seleziona o crea una nota</span></div>
       <div id="editor-wrap" hidden>
         <div class="editor-head">
-          <button id="btn-back" class="icon mobile-only" title="Indietro">←</button>
+          <button id="btn-back" class="icon mobile-only" title="Indietro"><i data-icon="back"></i></button>
           <input id="note-title" placeholder="Titolo">
-          <select id="note-nb" title="Quaderno"></select>
-          <button id="btn-pin" class="icon" title="Fissa in cima all'elenco">📌</button>
-          <button id="btn-remind" class="icon" title="Promemoria con notifica">⏰</button>
-          <button id="btn-history" class="icon" title="Cronologia delle versioni">🕘</button>
-          <button id="btn-notekey" class="icon" title="Proteggi questa nota con una password propria">🔑</button>
-          <button id="btn-delete" class="icon danger" title="Elimina nota">🗑</button>
+          <span class="nb-select"><span id="note-nb-dot" class="nb-dot"></span><select id="note-nb" title="Quaderno"></select></span>
+          <button id="btn-pin" class="icon" title="Fissa in cima all'elenco"><i data-icon="pin"></i></button>
+          <button id="btn-remind" class="icon" title="Promemoria con notifica"><i data-icon="alarm"></i></button>
+          <button id="btn-history" class="icon" title="Cronologia delle versioni"><i data-icon="history"></i></button>
+          <button id="btn-notekey" class="icon" title="Proteggi questa nota con una password propria"><i data-icon="key"></i></button>
+          <button id="btn-delete" class="icon danger" title="Elimina nota"><i data-icon="trash"></i></button>
         </div>
         <div class="tag-bar" id="tag-bar">
           <span id="tag-chips"></span>
@@ -109,30 +113,30 @@
         <div id="note-banners"></div>
         <div class="trash-bar" id="trash-bar" hidden>
           <span id="trash-info">🗑 Questa nota è nel cestino.</span>
-          <button id="btn-restore-note" class="small primary">↺ Ripristina</button>
+          <button id="btn-restore-note" class="small primary"><i data-icon="restore" data-size="15"></i><span>Ripristina</span></button>
           <button id="btn-purge-note" class="small danger">Elimina definitivamente</button>
         </div>
         <div class="toolbar" id="toolbar">
           <button data-cmd="bold" title="Grassetto"><b>B</b></button>
-          <button data-cmd="italic" title="Corsivo"><i>I</i></button>
-          <button data-cmd="underline" title="Sottolineato"><u>U</u></button>
-          <button data-cmd="strikeThrough" title="Barrato"><s>S</s></button>
+          <button data-cmd="italic" title="Corsivo"><i data-icon="italic"></i></button>
+          <button data-cmd="underline" title="Sottolineato"><i data-icon="underline"></i></button>
+          <button data-cmd="strikeThrough" title="Barrato"><i data-icon="strike"></i></button>
           <span class="tsep"></span>
-          <button data-block="H1" title="Titolo 1">H1</button>
-          <button data-block="H2" title="Titolo 2">H2</button>
-          <button data-block="P" title="Paragrafo">¶</button>
+          <button data-block="H1" title="Titolo 1"><i data-icon="h1"></i></button>
+          <button data-block="H2" title="Titolo 2"><i data-icon="h2"></i></button>
+          <button data-block="P" title="Paragrafo"><i data-icon="pilcrow"></i></button>
           <span class="tsep"></span>
-          <button data-cmd="insertUnorderedList" title="Elenco puntato">•</button>
-          <button data-cmd="insertOrderedList" title="Elenco numerato">1.</button>
-          <button id="btn-check" title="Lista di controllo">☑</button>
-          <button id="btn-dedup" title="Rimuovi i duplicati dalla lista (quella col cursore, i blocchi selezionati o tutte le liste della nota)">🧹</button>
-          <button data-block="PRE" title="Codice">&lt;/&gt;</button>
+          <button data-cmd="insertUnorderedList" title="Elenco puntato"><i data-icon="list"></i></button>
+          <button data-cmd="insertOrderedList" title="Elenco numerato"><i data-icon="list-ordered"></i></button>
+          <button id="btn-check" title="Lista di controllo"><i data-icon="list-checks"></i></button>
+          <button id="btn-dedup" title="Rimuovi i duplicati dalla lista (quella col cursore, i blocchi selezionati o tutte le liste della nota)"><i data-icon="list-x"></i></button>
+          <button data-block="PRE" title="Codice"><i data-icon="code"></i></button>
           <span class="tsep"></span>
-          <button id="btn-link" title="Link">🔗</button>
-          <button id="btn-notelink" title="Collega un'altra nota (oppure scrivi [[ nel testo)">📄[[</button>
-          <button id="btn-insert" title="Inserisci tabella, codice, formula, diagramma, PDF, testo cifrato">＋ Inserisci ▾</button>
-          <button id="btn-image" title="Inserisci immagine">🖼</button>
-          <button id="btn-ocr" title="Mostra/nascondi il testo riconosciuto nelle immagini (OCR locale, sempre attivo per la ricerca). Clicca prima un'immagine per agire solo su quella; senza immagini, scansiona una foto.">🔤 OCR</button>
+          <button id="btn-link" title="Link"><i data-icon="link"></i></button>
+          <button id="btn-notelink" title="Collega un'altra nota (oppure scrivi [[ nel testo)"><i data-icon="file-text"></i></button>
+          <button id="btn-insert" title="Inserisci tabella, codice, formula, diagramma, PDF, testo cifrato"><i data-icon="plus" data-size="16"></i><span>Inserisci</span></button>
+          <button id="btn-image" title="Inserisci immagine"><i data-icon="image"></i></button>
+          <button id="btn-ocr" title="Mostra/nascondi il testo riconosciuto nelle immagini (OCR locale, sempre attivo per la ricerca). Clicca prima un'immagine per agire solo su quella; senza immagini, scansiona una foto."><i data-icon="scan-text"></i></button>
           <span id="ocr-bg" class="ocr-bg" hidden></span>
           <input type="file" id="file-image" accept="image/*" multiple hidden>
           <input type="file" id="file-ocr" accept="image/*" multiple hidden>
@@ -143,7 +147,7 @@
         </div>
         <div id="note-locked" class="note-locked" hidden>
           <div class="lock-card">
-            <div class="lock-big">🔑</div>
+            <div class="lock-big"><i data-icon="lock-keyhole" data-size="30"></i></div>
             <h3>Nota protetta</h3>
             <p class="muted">Questa nota ha una password propria, in aggiunta a quella dell'archivio.</p>
             <form id="form-note-unlock">
@@ -175,6 +179,16 @@
       <fieldset>
         <legend>Lingua / Language</legend>
         <div class="lang-slot"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Aspetto</legend>
+        <label>Tema
+          <select id="theme-select">
+            <option value="auto">Automatico (come il sistema)</option>
+            <option value="light">Chiaro</option>
+            <option value="dark">Scuro</option>
+          </select>
+        </label>
       </fieldset>
       <fieldset>
         <legend>Sicurezza</legend>
@@ -228,7 +242,7 @@
   <!-- Note password: set -->
   <dialog id="dlg-notepass">
     <form class="dlg" id="form-notepass">
-      <h2>🔑 Proteggi la nota</h2>
+      <h2>Proteggi la nota</h2>
       <p class="muted">Il contenuto viene cifrato con questa password, in aggiunta a quella dell'archivio.
         Il titolo resta visibile. <strong>Se dimentichi la password, la nota non è recuperabile.</strong></p>
       <label>Password della nota<input type="password" id="np-pass" autocomplete="new-password" minlength="4" required></label>
@@ -244,10 +258,10 @@
   <!-- Note password: manage (protected and unlocked note) -->
   <dialog id="dlg-noteprot">
     <div class="dlg">
-      <h2>🔑 Nota protetta</h2>
+      <h2>Nota protetta</h2>
       <p class="muted">La nota è sbloccata. Si richiude da sola quando passi a un'altra nota o blocchi l'archivio.</p>
       <div class="row">
-        <button type="button" class="primary" id="nk-lock">🔒 Blocca ora</button>
+        <button type="button" class="primary" id="nk-lock">Blocca ora</button>
         <button type="button" class="secondary" id="nk-change">Cambia password</button>
         <button type="button" class="secondary danger" id="nk-remove">Rimuovi protezione</button>
       </div>

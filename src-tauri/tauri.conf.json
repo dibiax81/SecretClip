@@ -17,7 +17,9 @@
         "minWidth": 380,
         "minHeight": 500,
         "center": true,
-        "dragDropEnabled": false
+        "dragDropEnabled": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
       }
     ],
     "security": {
@@ -26,7 +28,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "publisher": "SecretClip",
     "shortDescription": "Encrypted notes synced with Google Drive",
     "icon": [
@@ -37,12 +41,22 @@
       "icons/icon.ico"
     ],
     "windows": {
-      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["English", "Italian"],
+        "languages": [
+          "English",
+          "Italian"
+        ],
         "displayLanguageSelector": false
       }
-    }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-"
+    },
+    "category": "Productivity"
   }
 }

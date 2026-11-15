@@ -1,0 +1,37 @@
+# Builds SecretClip for macOS on GitHub (no Mac needed).
+# Start: Actions tab -> "Build macOS" -> Run workflow, or push a v* tag.
+# Result: "SecretClip-macos" artifact with a universal .dmg (Apple Silicon + Intel).
+# The app is ad-hoc signed, not notarised: on first launch use right click -> Open
+# (or run: xattr -cr /Applications/SecretClip.app).
+name: Build macOS
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm install --no-audit --no-fund
+      - run: npx tauri build --target universal-apple-darwin --bundles app,dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SecretClip-macos
+          path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg

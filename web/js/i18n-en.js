@@ -110,6 +110,23 @@ export default {
   'Lingua': 'Language',
   'Automatica (lingua del sistema)': 'Automatic (system language)',
 
+  'Tutte le note': 'All notes',
+  'Cestino': 'Trash',
+  'Sincronizza': 'Sync',
+  'Blocca': 'Lock',
+  'Nota': 'Note',
+  'Ripristina': 'Restore',
+  'Sblocca con Windows Hello / impronta': 'Unlock with Windows Hello / fingerprint',
+  'Proteggi la nota': 'Protect the note',
+  'Blocca ora': 'Lock now',
+  'Archivio sbloccato': 'Vault unlocked',
+  'Aspetto': 'Appearance',
+  'Tema': 'Theme',
+  'Automatico (come il sistema)': 'Automatic (like the system)',
+  'Chiaro': 'Light',
+  'Scuro': 'Dark',
+  'Colore del quaderno': 'Notebook colour',
+
   /* ---------- app.js ---------- */
   '1 elemento non decifrabile (danneggiato o di un altro archivio)': '1 item could not be decrypted (damaged or from another vault)',
   '{0} elementi non decifrabili (danneggiati o di un altro archivio)': '{0} items could not be decrypted (damaged or from another vault)',

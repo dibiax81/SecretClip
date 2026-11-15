@@ -28,7 +28,7 @@ function loadMermaid() {
     mermaidP = new Promise((resolve, reject) => {
       const s = Object.assign(document.createElement('script'), { src: 'vendor/mermaid/mermaid.min.js' });
       s.onload = () => {
-        const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+        const dark = document.documentElement.dataset.theme === 'dark';
         window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'default' });
         resolve(window.mermaid);
       };
