@@ -245,6 +245,29 @@ fn refresh_blocking(client_id: &str, client_secret: &str) -> Result<Token, Strin
     }
 }
 
+/// Google OAuth client ("Desktop app") embedded at build time from the environment variables
+/// SECRETCLIP_GOOGLE_CLIENT_ID / SECRETCLIP_GOOGLE_CLIENT_SECRET (GitHub Secrets in CI).
+/// With it the user just signs in with Google: no Client ID to type in.
+/// For installed apps Google does not treat the client secret as confidential: PKCE protects the flow.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BuiltinClient {
+    client_id: &'static str,
+    client_secret: &'static str,
+}
+
+#[tauri::command]
+fn google_builtin_client() -> Option<BuiltinClient> {
+    let id = option_env!("SECRETCLIP_GOOGLE_CLIENT_ID").unwrap_or("").trim();
+    if id.is_empty() {
+        return None; // build without embedded client: the Client ID is entered in the settings
+    }
+    Some(BuiltinClient {
+        client_id: id,
+        client_secret: option_env!("SECRETCLIP_GOOGLE_CLIENT_SECRET").unwrap_or("").trim(),
+    })
+}
+
 /// Interactive sign-in: opens Google consent in the system browser.
 #[tauri::command]
 async fn google_login(app: tauri::AppHandle, client_id: String, client_secret: String) -> Result<Token, String> {
@@ -377,6 +400,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
+            google_builtin_client,
             google_login,
             google_refresh,
             google_logout,

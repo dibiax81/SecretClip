@@ -19,6 +19,14 @@ const tauri = window.__TAURI__;
 export const isDesktop = !!tauri?.core?.invoke;
 let desktopCreds = null; // { clientId, clientSecret } for silent renewals
 
+/** Google client embedded in the desktop build (null = enter Client ID/secret in the settings). */
+export let builtinClient = null;
+export async function loadBuiltinClient() {
+  if (!isDesktop) return null;
+  try { builtinClient = (await tauri.core.invoke('google_builtin_client')) || null; } catch { builtinClient = null; }
+  return builtinClient;
+}
+
 function setToken(resp) {
   accessToken = resp.access_token;
   tokenExpiry = Date.now() + Number(resp.expires_in || 3600) * 1000;

@@ -25,8 +25,8 @@
         <button type="submit" class="primary">Crea archivio</button>
       </form>
       <div class="sep"><span>oppure</span></div>
-      <label>Google Client ID<input type="text" id="setup-client-id" placeholder="xxxx.apps.googleusercontent.com"></label>
-      <label class="desktop-only">Google Client secret<input type="password" id="setup-client-secret" placeholder="GOCSPX-…" autocomplete="off"></label>
+      <label class="oauth-field">Google Client ID<input type="text" id="setup-client-id" placeholder="xxxx.apps.googleusercontent.com"></label>
+      <label class="desktop-only oauth-field">Google Client secret<input type="password" id="setup-client-secret" placeholder="GOCSPX-…" autocomplete="off"></label>
       <button id="btn-restore" class="secondary">Ripristina da Google Drive</button>
       <p class="error" id="setup-error"></p>
     </div>
@@ -169,8 +169,8 @@
       <h2>Impostazioni</h2>
       <fieldset>
         <legend>Google Drive</legend>
-        <label>Google Client ID<input type="text" id="client-id" placeholder="xxxx.apps.googleusercontent.com"></label>
-        <label class="desktop-only">Google Client secret (client "App desktop")<input type="password" id="client-secret" placeholder="GOCSPX-…" autocomplete="off"></label>
+        <label class="oauth-field">Google Client ID<input type="text" id="client-id" placeholder="xxxx.apps.googleusercontent.com"></label>
+        <label class="desktop-only oauth-field">Google Client secret (client "App desktop")<input type="password" id="client-secret" placeholder="GOCSPX-…" autocomplete="off"></label>
         <div class="row">
           <button type="button" id="btn-connect" class="secondary">Collega Drive</button>
           <button type="button" id="btn-disconnect" class="secondary">Scollega</button>

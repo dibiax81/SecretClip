@@ -76,13 +76,14 @@ const state = {
 const TRASH_DAYS = 30;
 
 const settings = {
-  get clientId() { return localStorage.getItem('sc.clientId') || ''; },
+  // A Google client embedded in the build wins over the one typed in the settings.
+  get clientId() { return drive.builtinClient?.clientId || localStorage.getItem('sc.clientId') || ''; },
   set clientId(v) { localStorage.setItem('sc.clientId', v.trim()); },
   get autolock() { return Number(localStorage.getItem('sc.autolock') || 5); },
   set autolock(v) { localStorage.setItem('sc.autolock', String(v)); },
   get driveLinked() { return localStorage.getItem('sc.driveLinked') === '1'; },
   set driveLinked(v) { localStorage.setItem('sc.driveLinked', v ? '1' : '0'); },
-  get clientSecret() { return localStorage.getItem('sc.clientSecret') || ''; },
+  get clientSecret() { return drive.builtinClient ? drive.builtinClient.clientSecret : localStorage.getItem('sc.clientSecret') || ''; },
   set clientSecret(v) { localStorage.setItem('sc.clientSecret', v.trim()); },
   get clipSecs() { const v = localStorage.getItem('sc.clipSecs'); return v == null ? 30 : Number(v); },
   set clipSecs(v) { localStorage.setItem('sc.clipSecs', String(v)); },
@@ -299,6 +300,8 @@ async function init() {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   state.meta = await db.getMeta('vault');
+  // Desktop build with embedded Google client: plain "sign in with Google", no Client ID fields.
+  if (await drive.loadBuiltinClient()) document.body.classList.add('google-builtin');
   $('#setup-client-id').value = settings.clientId;
   $('#setup-client-secret').value = settings.clientSecret;
   if (state.meta) { show('lock'); $('#unlock-pass').focus(); refreshBioUi(); } else show('setup');
@@ -339,10 +342,13 @@ $('#form-create').addEventListener('submit', async e => {
 $('#btn-restore').addEventListener('click', async () => {
   const err = $('#setup-error');
   try {
-    const cid = $('#setup-client-id').value.trim();
-    if (!cid) throw new Error(T('Inserisci il Google Client ID'));
-    settings.clientId = cid;
-    settings.clientSecret = $('#setup-client-secret').value;
+    if (!drive.builtinClient) {
+      const cid = $('#setup-client-id').value.trim();
+      if (!cid) throw new Error(T('Inserisci il Google Client ID'));
+      settings.clientId = cid;
+      settings.clientSecret = $('#setup-client-secret').value;
+    }
+    const cid = settings.clientId;
     err.textContent = drive.isDesktop ? T('Completa l\'accesso nel browser che si è aperto…') : T('Connessione a Google Drive…');
     await drive.connect(cid, true, settings.clientSecret);
     settings.driveLinked = true;
@@ -1844,8 +1850,10 @@ $('#quick-key').addEventListener('change', async e => {
 
 $('#btn-connect').addEventListener('click', async () => {
   try {
-    settings.clientId = $('#client-id').value;
-    settings.clientSecret = $('#client-secret').value;
+    if (!drive.builtinClient) {
+      settings.clientId = $('#client-id').value;
+      settings.clientSecret = $('#client-secret').value;
+    }
     smsg(drive.isDesktop ? T('Completa l\'accesso nel browser che si è aperto…') : T('Connessione…'));
     await drive.connect(settings.clientId, true, settings.clientSecret);
     settings.driveLinked = true;

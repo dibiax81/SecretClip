@@ -198,6 +198,15 @@ La cartella nascosta su Drive appartiene al progetto, quindi web e desktop vedon
    nelle impostazioni dell'app desktop. Per le app installate Google non considera segreto il client secret:
    la protezione la fornisce il PKCE.
 
+**Client incorporato nell'app desktop (consigliato).** Così gli utenti premono *Collega Drive* e accedono con
+Google, senza Client ID da inserire: nel repository GitHub apri *Settings → Secrets and variables → Actions* e
+aggiungi `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` (il client *App desktop*). Le build macOS e Windows li
+incorporano e nascondono i campi Client ID. Per una build locale imposta le variabili d'ambiente
+`SECRETCLIP_GOOGLE_CLIENT_ID` e `SECRETCLIP_GOOGLE_CLIENT_SECRET` prima di `npm run build`.
+Ogni utente accede con il proprio account Google e le note vanno sul suo Drive: chi possiede il progetto
+Google Cloud non vede nulla. Finché la schermata di consenso è in modalità *Test*, possono accedere solo gli
+utenti di prova elencati e l'accesso scade dopo 7 giorni.
+
 Su un secondo dispositivo: nella schermata iniziale incolla il Client ID e premi **Ripristina da Google Drive**,
 poi sblocca con la stessa password.
 

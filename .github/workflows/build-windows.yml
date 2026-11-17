@@ -30,6 +30,11 @@ jobs:
 
       - run: npm install --no-audit --no-fund
       - run: npm run build
+        env:
+          # Google OAuth "Desktop app" client embedded in the app (repo Settings -> Secrets -> Actions).
+          # If missing, the app falls back to asking for the Client ID in its settings.
+          SECRETCLIP_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          SECRETCLIP_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
 
       - uses: actions/upload-artifact@v4
         with:

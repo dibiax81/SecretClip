@@ -201,6 +201,15 @@ The hidden Drive folder belongs to the project, so web and desktop see the same 
    into the desktop app settings. For installed apps Google doesn't treat the client secret as secret:
    protection comes from PKCE.
 
+**Embedding the client in the desktop app (recommended).** So that users just press *Connect Drive* and sign in
+with Google, with no Client ID to type: in the GitHub repository open *Settings → Secrets and variables → Actions*
+and add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (the *Desktop app* client). The macOS and Windows builds
+embed them and hide the Client ID fields. For a local build set the environment variables
+`SECRETCLIP_GOOGLE_CLIENT_ID` and `SECRETCLIP_GOOGLE_CLIENT_SECRET` before `npm run build`.
+Every user signs in with their own Google account and their notes go to their own Drive: the owner of the
+Google Cloud project sees nothing. While the consent screen is in *Testing* mode, only the listed test users
+can sign in and the sign-in expires after 7 days.
+
 On a second device: on the start screen paste the Client ID and press **Restore from Google Drive**,
 then unlock with the same password.
 

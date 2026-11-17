@@ -221,6 +221,8 @@ legend { font-size: 13px; font-weight: 600; padding: 0 6px; }
 
 .mobile-only { display: none; }
 body:not(.desktop) .desktop-only { display: none; }
+/* Google client embedded in the desktop build: no Client ID / secret fields */
+body.google-builtin .oauth-field { display: none; }
 
 /* Mobile: one column at a time, panels edge to edge */
 @media (max-width: 760px) {
