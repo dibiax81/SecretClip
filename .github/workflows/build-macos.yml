@@ -16,7 +16,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # Intel runner: the arm64 ones are often unavailable; the universal .dmg still runs on Apple Silicon.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
