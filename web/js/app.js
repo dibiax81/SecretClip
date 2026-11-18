@@ -214,7 +214,6 @@ function noteTexts(n) {
   if (!t || t.ts !== ts) { t = { ts, ...htmlToText(html) }; state.textCache.set(n.id, t); }
   return t;
 }
-const noteText = n => noteTexts(n).text;
 
 /* ---------- data ---------- */
 async function loadItems() {
@@ -465,7 +464,15 @@ async function lock() {
   $('#note-title').value = '';
   $('#note-list').innerHTML = '';
   $('#nb-list').innerHTML = '';
-  $('#dlg-settings').open && $('#dlg-settings').close();
+  for (const id of ['#tag-list', '#ss-list', '#backlinks', '#note-nb', '#editor-foot', '#tag-chips']) $(id)?.replaceChildren();
+  // every open dialog (version history, conflicts, PDF viewer, formula/diagram editor, note password…)
+  // sits in the top layer and would stay visible over the lock screen with decrypted content
+  for (const d of document.querySelectorAll('dialog')) {
+    if (d.open) d.close();
+    if (d.classList.contains('pdf-viewer')) d.remove();
+    for (const i of d.querySelectorAll('input[type="password"], .embed-dlg textarea')) i.value = '';
+    if (d.classList.contains('embed-dlg')) d.querySelectorAll('textarea, input[type="text"]').forEach(i => { i.value = ''; });
+  }
   show('lock');
   $('#unlock-pass').focus();
   refreshBioUi();
@@ -1828,16 +1835,27 @@ async function doSync() {
   if (!cloud.isConnected()) { updateSyncStatus(); return; }
   state.syncing = true;
   updateSyncStatus(T('Drive: sincronizzazione…'));
+  // The vault can be locked while the sync runs (auto-lock, app in the background): keep the key of
+  // this run so the local copies of conflicting notes are still saved, then stop before the UI work.
+  const key = state.key;
   try {
     await flushSave();
     const res = await sync();
+    const stillOpen = () => state.key === key;
     for (const rec of res.conflicts) {
       try {
-        const obj = await C.decryptJSON(state.key, rec.id, rec);
+        const obj = await C.decryptJSON(key, rec.id, rec);
         // notes only: for the other items the most recent version wins
-        if (obj.type === 'note') await saveItem({ ...obj, id: C.randomId(), conflictOf: rec.id, conflictAt: Date.now(), updatedAt: rec.updatedAt });
-      } catch { /* ignore */ }
+        if (obj.type !== 'note') continue;
+        const copy = { ...obj, conflictOf: rec.id, conflictAt: Date.now() };
+        if (stillOpen()) await saveItem({ ...copy, id: C.randomId(), updatedAt: rec.updatedAt });
+        else {
+          const id = C.randomId();
+          await db.putItem({ id, ...(await C.encryptJSON(key, id, copy)), updatedAt: Date.now(), deleted: false, dirty: true });
+        }
+      } catch (ex) { console.warn('conflict copy', ex); }
     }
+    if (!stillOpen()) return; // locked meanwhile: the data is saved, the interface is rebuilt at unlock
     if (res.down || res.conflicts.length) {
       state.meta = await db.getMeta('vault');
       const cur = state.items.get(state.currentId);
