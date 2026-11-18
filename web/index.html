@@ -14,37 +14,45 @@
 <body>
 
   <!-- Screen: first run -->
-  <section id="screen-setup" class="screen gate" hidden>
-    <div class="card">
-      <div class="logo"><span class="logo-tile"><i data-icon="lock" data-size="26"></i></span><span>SecretClip</span></div>
-      <p class="muted">Appunti cifrati end-to-end. La password non lascia mai questo dispositivo e <strong>non è recuperabile</strong>: se la perdi, perdi le note.</p>
-      <form id="form-create">
-        <label>Nuova password<input type="password" id="new-pass" autocomplete="new-password" minlength="8" required></label>
-        <label>Ripeti password<input type="password" id="new-pass2" autocomplete="new-password" minlength="8" required></label>
+  <section id="screen-setup" class="screen gate vault" hidden>
+    <div class="vault-wrap">
+      <div class="dial dial-sm" id="setup-dial"></div>
+      <div class="vault-head">
+        <h1>Crea il tuo archivio</h1>
+        <p>Appunti cifrati end-to-end. La password non lascia mai questo dispositivo e <strong>non è recuperabile</strong>: se la perdi, perdi le note.</p>
+      </div>
+      <form id="form-create" class="vault-form">
+        <label class="vault-field">Nuova password<input type="password" id="new-pass" autocomplete="new-password" minlength="8" required></label>
+        <label class="vault-field">Ripeti password<input type="password" id="new-pass2" autocomplete="new-password" minlength="8" required></label>
         <div id="strength" class="strength"></div>
-        <button type="submit" class="primary">Crea archivio</button>
+        <button type="submit" class="primary vault-primary">Crea archivio</button>
       </form>
-      <div class="sep"><span>oppure</span></div>
-      <label class="oauth-field">Google Client ID<input type="text" id="setup-client-id" placeholder="xxxx.apps.googleusercontent.com"></label>
-      <label class="desktop-only oauth-field">Google Client secret<input type="password" id="setup-client-secret" placeholder="GOCSPX-…" autocomplete="off"></label>
-      <button id="btn-restore" class="secondary">Ripristina da Google Drive</button>
-      <p class="error" id="setup-error"></p>
+      <div class="vault-sep"><span>oppure</span></div>
+      <label class="vault-field oauth-field">Google Client ID<input type="text" id="setup-client-id" placeholder="xxxx.apps.googleusercontent.com"></label>
+      <label class="vault-field desktop-only oauth-field">Google Client secret<input type="password" id="setup-client-secret" placeholder="GOCSPX-…" autocomplete="off"></label>
+      <button id="btn-restore" class="vault-ghost"><i data-icon="cloud-check"></i><span>Ripristina da Google Drive</span></button>
+      <p class="error" id="setup-error" role="alert"></p>
     </div>
-    <div class="lang-slot"></div>
+    <div class="vault-foot"><span><i data-icon="shield" data-size="14"></i><span>Cifrato sul dispositivo</span></span><div class="lang-slot"></div></div>
   </section>
 
   <!-- Screen: unlock -->
-  <section id="screen-lock" class="screen gate" hidden>
-    <div class="card">
-      <div class="logo"><span class="logo-tile"><i data-icon="lock" data-size="26"></i></span><span>SecretClip</span></div>
-      <form id="form-unlock">
-        <label>Password<input type="password" id="unlock-pass" autocomplete="current-password" required autofocus></label>
-        <button type="submit" class="primary" id="btn-unlock">Sblocca</button>
+  <section id="screen-lock" class="screen gate vault" hidden>
+    <div class="vault-wrap">
+      <div class="dial" id="lock-dial"></div>
+      <div class="vault-head">
+        <h1>Archivio bloccato</h1>
+        <p>Inserisci la password per aprire SecretClip</p>
+      </div>
+      <form id="form-unlock" class="vault-pill">
+        <label class="pill-field"><span>Password</span><input type="password" id="unlock-pass" autocomplete="current-password" required autofocus></label>
+        <button type="button" class="pill-eye" id="btn-show-pass" title="Mostra password" aria-label="Mostra password"><i data-icon="eye"></i></button>
+        <button type="submit" class="pill-go" id="btn-unlock" title="Sblocca" aria-label="Sblocca"><i data-icon="arrow-right" data-size="20"></i></button>
       </form>
-      <button type="button" id="btn-bio-unlock" class="secondary bio-btn" hidden><i data-icon="shield"></i><span>Sblocca con Windows Hello / impronta</span></button>
-      <p class="error" id="unlock-error"></p>
+      <button type="button" id="btn-bio-unlock" class="vault-ghost bio-btn" hidden><i data-icon="fingerprint"></i><span>Sblocca con Windows Hello / impronta</span></button>
+      <p class="error" id="unlock-error" role="alert"></p>
     </div>
-    <div class="lang-slot"></div>
+    <div class="vault-foot"><span><i data-icon="shield" data-size="14"></i><span id="lock-foot">Cifrato sul dispositivo</span></span><div class="lang-slot"></div></div>
   </section>
 
   <!-- Screen: app -->

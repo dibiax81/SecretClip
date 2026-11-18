@@ -517,3 +517,114 @@ body:not(.desktop) .sidebar { padding-top: 16px; }
 .toolbar #btn-insert { font-size: 13px; }
 .foot-row .soft { font-size: 13px; font-weight: 600; }
 dialog button, dialog select { font-size: 14px; }
+
+/* ---------- Gate screens: "combination dial" (unlock / first run) ----------
+   Always dark, whatever the app theme: local dark tokens so inputs and buttons follow. */
+.gate.vault {
+  --bg: #111218; --panel: #1B1D26; --panel-2: #252836; --fg: #E7E9F0; --fg-2: #C9CDD8; --muted: #9AA0B2;
+  --line: #2A2D38; --line-2: #3A3E4C; --accent: #A5B4FC; --accent-fg: #111218; --accent-soft: rgba(165,180,252,.14);
+  --accent-line: rgba(165,180,252,.3); --danger: #FB7185;
+  --ring-err: #F87171; --ring-ok: #4ADE80;
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 100%; box-sizing: border-box; padding: 40px 20px 64px; gap: 0;
+  background: var(--bg); color: var(--fg); overflow: hidden; color-scheme: dark;
+}
+.vault::before { /* soft halo behind the dial */
+  content: ""; position: absolute; width: 420px; height: 420px; left: 50%; top: 50%; translate: -50% -78%;
+  border-radius: 50%; background: var(--accent); opacity: .07; filter: blur(60px); pointer-events: none;
+  transition: background .3s;
+}
+.vault:has(.dial.error)::before { background: var(--ring-err); opacity: .1; }
+.vault:has(.dial.ok)::before { background: var(--ring-ok); opacity: .1; }
+.vault-wrap { position: relative; display: flex; flex-direction: column; align-items: center; gap: 22px; width: min(420px, 100%); }
+.vault-head { text-align: center; display: flex; flex-direction: column; gap: 4px; }
+.vault-head h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
+.vault-head p { margin: 0; font-size: 14px; color: var(--muted); max-width: 380px; }
+.vault-head strong { color: var(--fg-2); }
+
+/* the dial */
+.dial { position: relative; width: 260px; height: 260px; flex: none; }
+.dial-sm { width: 160px; height: 160px; }
+.dial-svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.dial-rim { stroke: #22242F; stroke-width: 1.5; }
+.dial-hub { fill: #181A23; stroke: #2A2D38; stroke-width: 1.5; }
+.dial-pointer { fill: var(--fg); }
+.dial-ticks { stroke: #3A3E4C; }
+.dial-seg { stroke: var(--c); transition: stroke .22s ease; }
+.dial-inner .dial-seg { stroke-opacity: .45; }
+.dial-outer, .dial-inner, .dial-ticks { transform-box: view-box; transform-origin: 50% 50%; }
+.dial-lock { position: absolute; inset: 0; display: grid; place-items: center; color: var(--accent); transition: color .22s; }
+.dial-lock .ico { grid-area: 1 / 1; transition: opacity .2s, transform .25s; }
+.dial-lock .ico + .ico { opacity: 0; transform: translateY(-3px); }
+.dial-sm .dial-lock .ico { width: 32px; height: 32px; }
+
+.dial.busy .dial-outer { animation: dial-spin 1.4s linear infinite; }
+.dial.busy .dial-inner { animation: dial-spin 2.2s linear infinite reverse; }
+
+.dial.error .dial-seg, .dial.error .dial-inner .dial-seg { stroke: var(--ring-err); }
+.dial.error .dial-lock { color: var(--ring-err); }
+.dial.error { animation: dial-shake .42s cubic-bezier(.36,.07,.19,.97); }
+
+.dial.ok .dial-seg { stroke: var(--ring-ok); }
+.dial.ok .dial-lock { color: var(--ring-ok); }
+.dial.ok .dial-outer { animation: dial-turn .55s cubic-bezier(.2,.8,.2,1) forwards; }
+.dial.ok .dial-inner { animation: dial-turn-back .55s cubic-bezier(.2,.8,.2,1) forwards; }
+.dial.ok .dial-lock .ico:first-child { opacity: 0; }
+.dial.ok .dial-lock .ico + .ico { opacity: 1; transform: none; }
+
+@keyframes dial-spin { to { transform: rotate(360deg); } }
+@keyframes dial-turn { from { transform: rotate(0); } to { transform: rotate(135deg); } }
+@keyframes dial-turn-back { from { transform: rotate(0); } to { transform: rotate(-90deg); } }
+@keyframes dial-shake {
+  10%, 90% { transform: translateX(-2px); } 20%, 80% { transform: translateX(4px); }
+  30%, 50%, 70% { transform: translateX(-7px); } 40%, 60% { transform: translateX(7px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dial, .dial * { animation: none !important; }
+}
+
+/* password pill (unlock) */
+.vault-pill {
+  display: flex; align-items: center; gap: 6px; width: 100%; height: 58px; box-sizing: border-box;
+  padding: 6px 6px 6px 22px; border-radius: 29px; background: var(--panel); border: 1px solid var(--line-2);
+  transition: border-color .2s, box-shadow .2s;
+}
+.vault-pill:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.vault:has(.dial.error) .vault-pill { border-color: var(--ring-err); box-shadow: 0 0 0 4px rgba(248,113,113,.14); }
+.pill-field { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0; margin: 0;
+  font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
+.pill-field input { border: 0; background: transparent; padding: 0; height: auto; margin: 0; box-shadow: none !important;
+  font-size: 16px; font-weight: 500; color: var(--fg); letter-spacing: .06em; text-transform: none; }
+.pill-field input:focus { outline: none; }
+.vault-pill button { flex: none; display: grid; place-items: center; padding: 0; border: 0; }
+.pill-eye { width: 40px; height: 40px; border-radius: 20px; background: transparent; color: var(--muted); }
+.pill-eye:hover { color: var(--fg); background: rgba(255,255,255,.06); }
+.pill-go { width: 46px; height: 46px; border-radius: 23px; background: var(--accent); color: var(--accent-fg); }
+.pill-go:disabled { opacity: .6; }
+
+/* secondary actions, fields of the first-run screen */
+.vault-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--line);
+  background: transparent; color: var(--fg-2); font-size: 13px; font-weight: 500; padding: 9px 16px; border-radius: 20px; }
+.vault-ghost:hover { border-color: var(--line-2); color: var(--fg); background: rgba(255,255,255,.04); }
+.vault .bio-btn { margin-top: -6px; }
+.vault-form { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+.vault-field { display: flex; flex-direction: column; gap: 6px; width: 100%; font-size: 13px; font-weight: 600; color: var(--fg-2); }
+.vault-field input { height: 46px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line-2); color: var(--fg); padding: 0 14px; font-size: 15px; }
+.vault .strength { margin: -2px 0 2px; }
+.vault-primary { height: 48px; border-radius: 24px; font-size: 15px; }
+.vault-sep { display: flex; align-items: center; gap: 10px; width: 100%; color: var(--muted); font-size: 12px; margin: -4px 0; }
+.vault-sep::before, .vault-sep::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+#screen-setup .vault-wrap { gap: 18px; }
+#screen-setup #btn-restore { width: 100%; height: 46px; }
+.vault .error { text-align: center; margin: -8px 0 0; min-height: 1.2em; color: var(--danger); }
+
+.vault-foot { position: absolute; left: 24px; right: 24px; bottom: 16px; display: flex; justify-content: space-between;
+  align-items: center; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.vault-foot > span { display: inline-flex; align-items: center; gap: 6px; }
+.vault-foot .lang-select { background: var(--panel); color: var(--fg-2); border: 1px solid var(--line); }
+@media (max-height: 640px) { .dial { width: 190px; height: 190px; } .dial-sm { width: 150px; height: 150px; } }
+@media (max-width: 520px) { .vault-foot { justify-content: center; } }
+/* tall content (first run with Client ID fields, small windows): scroll instead of clipping */
+.gate.vault { height: 100%; overflow-y: auto; justify-content: flex-start; padding: 32px 20px 16px; }
+.vault-wrap { margin: auto 0; }
+.vault-foot { position: static; width: 100%; margin-top: 28px; box-sizing: border-box; padding: 0 4px; }

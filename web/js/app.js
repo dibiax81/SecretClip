@@ -14,6 +14,7 @@ import { icon, applyIcons } from './icons.js';
 import { diff, diffHtml, diffStats, htmlToPlain } from './diff.js';
 import { initEmbeds, LANG_RE } from './embeds.js';
 import * as bio from './bio.js';
+import { buildDial, setDial, dialSuccess } from './dial.js';
 import * as importers from './importers.js';
 import { t as T, tp as Tp, lang, locale, langPref, setLang, translateDom } from './i18n.js';
 
@@ -97,6 +98,12 @@ const settings = {
 /* ---------- UI helpers ---------- */
 function show(name) {
   for (const s of ['setup', 'lock', 'app']) $('#screen-' + s).hidden = s !== name;
+  if (name === 'lock') {
+    setDial($('#lock-dial'), '');
+    const m = settings.autolock;
+    $('#lock-foot').textContent = m === 1 ? T('Cifrato sul dispositivo · blocco automatico dopo 1 minuto')
+      : T('Cifrato sul dispositivo · blocco automatico dopo {0} minuti', m);
+  } else if (name === 'setup') setDial($('#setup-dial'), '');
 }
 let toastTimer;
 /** Temporary message; action = { label, fn } adds a button (e.g. "Undo"). */
@@ -326,14 +333,16 @@ $('#form-create').addEventListener('submit', async e => {
   e.preventDefault();
   const p1 = $('#new-pass').value, p2 = $('#new-pass2').value;
   const err = $('#setup-error');
-  if (p1 !== p2) { err.textContent = T('Le password non coincidono'); return; }
-  if (p1.length < 8) { err.textContent = T('Minimo 8 caratteri (meglio una frase lunga)'); return; }
+  if (p1 !== p2) { err.textContent = T('Le password non coincidono'); setDial($('#setup-dial'), 'error'); return; }
+  if (p1.length < 8) { err.textContent = T('Minimo 8 caratteri (meglio una frase lunga)'); setDial($('#setup-dial'), 'error'); return; }
   err.textContent = T('Creazione archivio…');
+  setDial($('#setup-dial'), 'busy');
   state.meta = await C.createVault(p1);
   await db.setMeta('vault', state.meta);
   state.key = await C.unlockVault(state.meta, p1);
   $('#new-pass').value = $('#new-pass2').value = '';
   err.textContent = '';
+  await dialSuccess($('#setup-dial'));
   await afterUnlock();
   if (!notebooks().length) await saveItem({ id: C.randomId(), type: 'notebook', name: T('Generale') });
   renderAll();
@@ -364,17 +373,23 @@ $('#btn-restore').addEventListener('click', async () => {
 
 $('#form-unlock').addEventListener('submit', async e => {
   e.preventDefault();
-  const btn = $('#btn-unlock'), err = $('#unlock-error');
-  btn.disabled = true; btn.textContent = T('Sblocco…'); err.textContent = '';
+  const btn = $('#btn-unlock'), err = $('#unlock-error'), dial = $('#lock-dial');
+  btn.disabled = true; err.textContent = '';
+  setDial(dial, 'busy'); // spins while the key is derived
   try {
     state.meta = await db.getMeta('vault');
     state.key = await C.unlockVault(state.meta, $('#unlock-pass').value);
-    $('#unlock-pass').value = '';
-    await afterUnlock();
   } catch (ex) {
+    setDial(dial, 'error'); // red + shake
     err.textContent = ex.message;
     $('#unlock-pass').select();
-  } finally { btn.disabled = false; btn.textContent = T('Sblocca'); }
+    btn.disabled = false;
+    return;
+  }
+  $('#unlock-pass').value = '';
+  setPassVisible(false);
+  await dialSuccess(dial); // green + quick turn
+  try { await afterUnlock(); } catch (ex) { toast(ex.message, 6000); } finally { btn.disabled = false; }
 });
 
 async function afterUnlock() {
@@ -2450,13 +2465,14 @@ async function refreshBioUi() {
   $('#btn-bio-disable').hidden = !enrolled;
 }
 $('#btn-bio-unlock').addEventListener('click', async () => {
-  const err = $('#unlock-error');
+  const err = $('#unlock-error'), dial = $('#lock-dial');
   err.textContent = '';
   try {
     state.meta = await db.getMeta('vault');
     state.key = await bio.unlock(state.meta.vaultId);
-    await afterUnlock();
-  } catch (ex) { err.textContent = ex.message; }
+  } catch (ex) { setDial(dial, 'error'); err.textContent = ex.message; return; }
+  await dialSuccess(dial);
+  await afterUnlock();
 });
 $('#btn-bio-enable').addEventListener('click', async () => {
   try {
@@ -2682,5 +2698,19 @@ for (const slot of document.querySelectorAll('.lang-slot')) {
   sel.value = langPref();
   slot.append(sel);
 }
+
+/* combination dial of the gate screens + show/hide password */
+buildDial($('#lock-dial'));
+buildDial($('#setup-dial'), { lockSize: 32 });
+function setPassVisible(on) {
+  const b = $('#btn-show-pass');
+  $('#unlock-pass').type = on ? 'text' : 'password';
+  b.replaceChildren(icon(on ? 'eye-off' : 'eye'));
+  b.title = b.ariaLabel = on ? T('Nascondi password') : T('Mostra password');
+}
+$('#btn-show-pass').addEventListener('click', () => {
+  setPassVisible($('#unlock-pass').type === 'password');
+  $('#unlock-pass').focus();
+});
 
 init();

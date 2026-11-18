@@ -1,10 +1,10 @@
 // Service worker: makes the app usable offline (only the app files, never the data or the Google APIs),
 // receives content shared from Android ("Share → SecretClip") and opens the note when a notification is clicked.
-const CACHE = 'secretclip-v12';
+const CACHE = 'secretclip-v13';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'js/app.js', 'js/crypto.js', 'js/db.js', 'js/drive.js', 'js/sync.js', 'js/ocr.js', 'js/blocks.js', 'js/links.js',
   'js/search.js', 'js/clipboard.js', 'js/templates.js', 'js/notelinks.js', 'js/diff.js', 'js/embeds.js',
-  'js/pdfview.js', 'js/bio.js', 'js/importers.js', 'js/i18n.js', 'js/i18n-en.js', 'js/icons.js'];
+  'js/pdfview.js', 'js/bio.js', 'js/importers.js', 'js/i18n.js', 'js/i18n-en.js', 'js/icons.js', 'js/dial.js'];
 // vendor/ (OCR, pdf.js, KaTeX, Mermaid, highlight.js…) is cached on first use
 
 self.addEventListener('install', e => {

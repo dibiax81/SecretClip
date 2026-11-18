@@ -3,6 +3,14 @@
 
 export default {
   /* ---------- index.html ---------- */
+  'Crea il tuo archivio': 'Create your vault',
+  'Archivio bloccato': 'Vault locked',
+  'Inserisci la password per aprire SecretClip': 'Enter your password to open SecretClip',
+  'Mostra password': 'Show password',
+  'Nascondi password': 'Hide password',
+  'Cifrato sul dispositivo': 'Encrypted on this device',
+  'Cifrato sul dispositivo · blocco automatico dopo {0} minuti': 'Encrypted on this device · auto-lock after {0} minutes',
+  'Cifrato sul dispositivo · blocco automatico dopo 1 minuto': 'Encrypted on this device · auto-lock after 1 minute',
   'Appunti cifrati end-to-end. La password non lascia mai questo dispositivo e': 'End-to-end encrypted notes. Your password never leaves this device and',
   'non è recuperabile': 'cannot be recovered',
   ': se la perdi, perdi le note.': ': if you lose it, you lose your notes.',
