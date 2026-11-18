@@ -715,3 +715,32 @@ input[type="text"], input[type="password"], input[type="search"], input[type="nu
 /* dialogs, menus, toasts */
 dialog { border-radius: 22px; }
 :root[data-theme="dark"] dialog { background: var(--panel); border: 1px solid var(--line-2); }
+
+/* ---------- lock-state ring in the note list ---------- */
+.note-item { padding-right: 46px; }
+.note-ring { position: absolute; right: 12px; top: 50%; width: 22px; height: 22px; margin-top: -11px; display: grid; place-items: center; pointer-events: none; }
+.note-item:has(.del) .note-ring { margin-top: -3px; }
+.note-ring .dial-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.note-ring .dial-outer { transform-box: view-box; transform-origin: 50% 50%; }
+.note-ring .dial-seg { transition: stroke .2s; }
+.note-ring.locked .dial-seg { stroke: var(--ring-err); }
+.note-ring.open .dial-seg { stroke: var(--ring-ok); }
+.note-ring .ico { position: relative; }
+.note-ring.locked .ico { color: var(--ring-err); }
+.note-ring.open .ico { color: var(--ring-ok); }
+.note-item:hover .note-ring.locked { animation: ring-shake .38s cubic-bezier(.36,.07,.19,.97); }
+.note-ring.shake { animation: ring-shake .38s cubic-bezier(.36,.07,.19,.97); }
+.note-ring.turn .dial-outer { animation: dial-turn .5s cubic-bezier(.2,.8,.2,1); }
+.note-ring.turn { animation: ring-pop .5s cubic-bezier(.2,.8,.2,1); }
+@keyframes ring-shake { 20%, 60% { transform: translateX(-3px); } 40%, 80% { transform: translateX(3px); } }
+@keyframes ring-pop { 40% { transform: scale(1.18); } }
+@media (prefers-reduced-motion: reduce) { .note-ring, .note-ring * { animation: none !important; } }
+.note-item .t { padding-right: 0; }
+
+/* ---------- light / dark switch ---------- */
+.vault-foot-r { display: flex; align-items: center; gap: 8px; }
+.vault-ghost.icon-btn { width: 34px; height: 34px; padding: 0; border-radius: 50%; }
+.foot-row .theme-toggle { flex: 0 0 42px; }
+.foot-row { gap: 6px; }
+.foot-row .soft:not(.icon-only) { flex: 1 1 auto; min-width: 0; }
+.foot-row .icon-only, .foot-row .theme-toggle { flex: 0 0 38px; width: 38px; padding: 0; }

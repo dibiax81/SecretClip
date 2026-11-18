@@ -14,7 +14,7 @@ import { icon, applyIcons } from './icons.js';
 import { diff, diffHtml, diffStats, htmlToPlain } from './diff.js';
 import { initEmbeds, LANG_RE } from './embeds.js';
 import * as bio from './bio.js';
-import { buildDial, buildMiniDial, setDial, dialSuccess } from './dial.js';
+import { buildDial, buildMiniDial, setDial, dialSuccess, statusRing, pulse } from './dial.js';
 import * as importers from './importers.js';
 import { t as T, tp as Tp, lang, locale, langPref, setLang, translateDom } from './i18n.js';
 
@@ -592,6 +592,8 @@ function filteredNotes() {
     .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)); // pinned at the top (the sort is stable)
 }
 
+/** Lock state of the notes shown at the previous render (to animate the changes). */
+let ringState = new Map();
 function renderList() {
   const list = $('#note-list');
   const items = filteredNotes();
@@ -609,7 +611,14 @@ function renderList() {
   }
   const terms = plainTerms(state.query).map(fold);
   refreshConflicts();
+  const prevLock = ringState; ringState = new Map();
   for (const n of items) {
+    const locked = !!(n.protected && !state.plainHtml.has(n.id));
+    ringState.set(n.id, locked);
+    const ring = statusRing(locked);
+    ring.title = locked ? T('Nota bloccata') : n.protected ? T('Nota protetta, sbloccata') : T('Nota senza password');
+    // animate only the notes whose state just changed: red shake when locked, green turn when unlocked
+    if (prevLock.has(n.id) && prevLock.get(n.id) !== locked) requestAnimationFrame(() => pulse(ring, locked ? 'shake' : 'turn'));
     const { text, ocr } = noteTexts(n);
     const hasImg = /<img\s/i.test(n.html || '');
     let snippet = text.slice(0, 160) || (ocr ? ocr.slice(0, 150) : (hasImg ? '🖼' : '—'));
@@ -649,7 +658,7 @@ function renderList() {
       }, icon(inTrash ? 'x' : 'trash', 15)),
       el('div', { class: 't' + (autoTitle ? ' auto' : '') }, n.pinned && !inTrash ? icon('pin', 13) : '', el('span', {}, n.title || autoTitle || T('Senza titolo'))),
       el('div', { class: 's' }, snippet),
-      metaEl));
+      metaEl, ring));
   }
 }
 
@@ -1259,10 +1268,11 @@ window.addEventListener('pagehide', () => { if (state.saveTimer) saveCurrent(); 
 
 /* ---------- password of a single note ---------- */
 async function protectCurrent(password) {
-  const n = state.items.get(state.currentId);
+  let n = state.items.get(state.currentId);
   if (!n) return;
   if (n.protected?.nb) { toast(T('La nota è già protetta dalla password del suo quaderno')); return; }
   await flushSave();
+  n = state.items.get(n.id); // flushSave stored a new copy (title / text just typed): use that one
   const html = editorHTML();
   await maybeRevision(n, true);
   const salt = C.newSalt();
@@ -1359,6 +1369,7 @@ $('#form-note-unlock').addEventListener('submit', async e => {
   } catch {
     err.textContent = T('Password errata');
     $('#note-unlock-pass').select();
+    pulse(document.querySelector(`.note-item[data-id="${CSS.escape(n.id)}"] .note-ring`), 'shake');
   } finally { btn.disabled = false; }
 });
 
@@ -2687,8 +2698,24 @@ translateDom(document.body);
 $('#theme-select').value = themePref();
 $('#theme-select').addEventListener('change', e => {
   try { localStorage.setItem('sc.theme', e.target.value); } catch { /* storage not available */ }
-  applyTheme(); renderAll();
+  applyTheme(); if (state.key) renderAll(); updateThemeButtons();
 });
+/* quick light/dark switch (sidebar and gate screens) */
+function updateThemeButtons() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  for (const b of document.querySelectorAll('.theme-toggle')) {
+    b.replaceChildren(icon(dark ? 'sun' : 'moon', 16));
+    b.title = b.ariaLabel = dark ? T('Passa al tema chiaro') : T('Passa al tema scuro');
+  }
+}
+for (const b of document.querySelectorAll('.theme-toggle')) b.addEventListener('click', () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem('sc.theme', next); } catch { /* storage not available */ }
+  $('#theme-select').value = next;
+  applyTheme(); if (state.key) renderAll(); updateThemeButtons();
+});
+darkMq.addEventListener('change', updateThemeButtons);
+updateThemeButtons();
 darkMq.addEventListener('change', () => { if (state.key) renderAll(); });
 for (const slot of document.querySelectorAll('.lang-slot')) {
   const sel = el('select', { class: 'lang-select', title: 'Lingua / Language', onchange: e => setLang(e.target.value) },

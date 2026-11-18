@@ -4,6 +4,11 @@
 export default {
   /* ---------- index.html ---------- */
   'Crea il tuo archivio': 'Create your vault',
+  'Passa al tema chiaro': 'Switch to light theme',
+  'Passa al tema scuro': 'Switch to dark theme',
+  'Nota bloccata': 'Locked note',
+  'Nota protetta, sbloccata': 'Protected note, unlocked',
+  'Nota senza password': 'Note without password',
   'Archivio bloccato': 'Vault locked',
   'Inserisci la password per aprire SecretClip': 'Enter your password to open SecretClip',
   'Mostra password': 'Show password',

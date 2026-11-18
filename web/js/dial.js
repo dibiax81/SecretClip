@@ -56,6 +56,25 @@ export function buildMiniDial(el, size = 34) {
   return el;
 }
 
+/** Lock-state ring of a note in the list: red segments = locked, green = no password or unlocked. */
+export function statusRing(locked) {
+  const wrap = document.createElement('span');
+  wrap.className = 'note-ring ' + (locked ? 'locked' : 'open');
+  const svg = svgEl('svg', { viewBox: `0 0 ${SIZE} ${SIZE}`, 'aria-hidden': 'true', class: 'dial-svg' });
+  svg.append(segments(108, 30, 14, 'dial-outer'));
+  wrap.append(svg, icon(locked ? 'lock' : 'lock-open', 10));
+  return wrap;
+}
+
+/** Restart a one-shot animation class (shake / turn) on an element. */
+export function pulse(el, cls) {
+  if (!el) return;
+  el.classList.remove(cls);
+  void el.getBoundingClientRect();
+  el.classList.add(cls);
+  el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
+}
+
 /** Build the dial inside el (an empty element). Returns el. */
 export function buildDial(el, { lockSize = 40 } = {}) {
   const svg = svgEl('svg', { viewBox: `0 0 ${SIZE} ${SIZE}`, 'aria-hidden': 'true', class: 'dial-svg' });

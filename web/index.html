@@ -33,7 +33,7 @@
       <button id="btn-restore" class="vault-ghost"><i data-icon="cloud-check"></i><span>Ripristina da Google Drive</span></button>
       <p class="error" id="setup-error" role="alert"></p>
     </div>
-    <div class="vault-foot"><span><i data-icon="shield" data-size="14"></i><span>Cifrato sul dispositivo</span></span><div class="lang-slot"></div></div>
+    <div class="vault-foot"><span><i data-icon="shield" data-size="14"></i><span>Cifrato sul dispositivo</span></span><div class="vault-foot-r"><button type="button" class="vault-ghost icon-btn theme-toggle" title="Passa al tema scuro" aria-label="Passa al tema scuro"></button><div class="lang-slot"></div></div></div>
   </section>
 
   <!-- Screen: unlock -->
@@ -52,7 +52,7 @@
       <button type="button" id="btn-bio-unlock" class="vault-ghost bio-btn" hidden><i data-icon="fingerprint"></i><span>Sblocca con Windows Hello / impronta</span></button>
       <p class="error" id="unlock-error" role="alert"></p>
     </div>
-    <div class="vault-foot"><span><i data-icon="shield" data-size="14"></i><span id="lock-foot">Cifrato sul dispositivo</span></span><div class="lang-slot"></div></div>
+    <div class="vault-foot"><span><i data-icon="shield" data-size="14"></i><span id="lock-foot">Cifrato sul dispositivo</span></span><div class="vault-foot-r"><button type="button" class="vault-ghost icon-btn theme-toggle" title="Passa al tema scuro" aria-label="Passa al tema scuro"></button><div class="lang-slot"></div></div></div>
   </section>
 
   <!-- Screen: app -->
@@ -73,6 +73,7 @@
         <button id="btn-sync" class="sync-card" title="Sincronizza"><i data-icon="sync"></i><span class="sync-text"><b>Google Drive</b><span id="sync-status" class="sync-status">Drive: non collegato</span></span></button>
         <div class="foot-row">
           <button id="btn-settings" class="soft"><i data-icon="settings" data-size="16"></i><span>Impostazioni</span></button>
+          <button type="button" id="btn-theme" class="soft icon-only theme-toggle" title="Passa al tema scuro" aria-label="Passa al tema scuro"></button>
           <button id="btn-lock" class="soft icon-only" title="Blocca" aria-label="Blocca"><i data-icon="lock" data-size="16"></i></button>
         </div>
       </div>
