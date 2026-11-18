@@ -1,11 +1,34 @@
-# SecretClip: appunti cifrati con sync su Google Drive
+<p align="center"><img src="web/icons/icon.svg" width="112" alt="Icona di SecretClip"></p>
+
+# SecretClip: appunti cifrati con sync su Google Drive o OneDrive
 
 *[English](README.md) · Italiano*
 
 App per appunti con testo formattato, immagini, OCR, quaderni e ricerca. Tutto viene cifrato
-**sul dispositivo** prima di toccare il disco o Google Drive. Lo stesso codice (`web/`) gira:
-- come **app desktop Windows** (Tauri): `.exe` / installer, nessun server da lanciare;
+**sul dispositivo** prima di toccare il disco o il cloud (Google Drive o Microsoft OneDrive). Lo stesso codice (`web/`) gira:
+- come **app desktop per Windows e macOS** (Tauri): installer / `.dmg`, nessun server da lanciare;
 - come **PWA** nel browser (anche su telefono).
+
+## Download
+Ogni tag `v*` (es. `v0.2.0`, creato da GitHub → *Releases → Draft a new release*) compila le due app e le allega
+alla release: `SecretClip_<versione>_universal.dmg` (macOS), l'installer Windows e `SecretClip-portable.exe`.
+Senza tag, *Actions → Build Windows / Build macOS → Run workflow* produce gli stessi file come artifact.
+
+## Novità della 0.2.0
+- **Nuovo aspetto "C1"**: schermate di sblocco e di primo avvio con un quadrante a combinazione nei colori dei quaderni:
+  gira mentre controlla la password, diventa **rosso** con uno scatto se è sbagliata e **verde** con un giro veloce
+  quando viene accettata. Tutta l'app lo segue, con un **tema scuro quasi nero** e un **tema chiaro**; pulsante
+  sole/luna per cambiare al volo.
+- **Anelli di stato** nell'elenco delle note: rosso = nota bloccata (scatta al passaggio del mouse), verde = senza
+  password o sbloccata.
+- **OneDrive** in alternativa a Google Drive (account personali; Microsoft 365 tramite il tenant).
+- **"Accedi con Google" semplice**: il client Google è incorporato nelle build desktop, nessuna chiave da inserire;
+  schermata di consenso OAuth in produzione (niente utenti di prova, niente login settimanale).
+- **Nuova icona** (il quadrante), release pubblicate in automatico.
+- **Correzioni**: la versione locale di una nota poteva andare persa se l'archivio si bloccava durante una
+  sincronizzazione con un conflitto; le finestre con contenuto decifrato (cronologia, visore PDF…) restavano visibili
+  sopra la schermata di sblocco; il titolo scritto subito prima di proteggere una nota con password andava perso.
+
 
 ## App desktop (Tauri)
 
@@ -17,7 +40,7 @@ powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
 La prima volta lo script installa con winget i prerequisiti: Visual Studio Build Tools C++ (~3 GB), Rust e Node.js.
 Poi compila. La prima compilazione richiede 5-10 minuti, quelle successive meno di un minuto. Risultato:
 - `src-tauri\target\release\secretclip.exe`: eseguibile portabile (~10 MB, da copiare dove vuoi)
-- `src-tauri\target\release\bundle\nsis\SecretClip_0.1.0_x64-setup.exe`: installer (menu Start, disinstallazione)
+- `src-tauri\target\release\bundle\nsis\SecretClip_0.2.0_x64-setup.exe`: installer (menu Start, disinstallazione)
 
 Durante lo sviluppo: `npm run dev` apre l'app e la ricarica a ogni modifica dei file in `web/`.
 
@@ -26,8 +49,9 @@ Carica il progetto in un repository GitHub (anche privato), apri **Actions → B
 Dopo circa 10 minuti scarichi l'artifact `SecretClip-windows` con exe e installer.
 
 ### Differenze rispetto alla versione web
-- **Login Google nativo**: il consenso si apre nel browser di sistema e si dà **una volta sola**. Il refresh token
-  è salvato in **Gestione credenziali di Windows** (non nel database dell'app) e il token si rinnova da solo.
+- **Login Google / Microsoft nativo**: il consenso si apre nel browser di sistema e si dà **una volta sola**. Il refresh
+  token è salvato nel portachiavi di sistema (**Gestione credenziali di Windows**, **Portachiavi di macOS**), non nel
+  database dell'app, e il token si rinnova da solo.
 - Una sola istanza: se riapri l'app, torna in primo piano la finestra già aperta.
 - I link (Ctrl+clic) si aprono nel browser predefinito.
 - **Nota rapida da qualunque app**: la scorciatoia globale (predefinita **Ctrl+Alt+N**, modificabile o disattivabile
@@ -39,17 +63,22 @@ Dopo circa 10 minuti scarichi l'artifact `SecretClip-windows` con exe e installe
   i due mondi si allineano tramite la sync su Drive.
 
 ### macOS (build non firmata con GitHub Actions)
-Apri **Actions → Build macOS → Run workflow**: dopo circa 15 minuti scarichi l'artifact `SecretClip-macos`, che
-contiene un `.dmg` universale (Apple Silicon + Intel, macOS 11 o successivo). L'app non è firmata con un Apple
-Developer ID, quindi la prima volta Gatekeeper la blocca: clic destro sull'app → **Apri**, oppure
-`xattr -cr /Applications/SecretClip.app`. Sul Mac la scorciatoia della nota rapida è **⌘⌥N**, la finestra usa i
+Apri **Actions → Build macOS → Run workflow** (oppure pubblica una release): dopo circa 10 minuti scarichi l'artifact
+`SecretClip-macos`, che contiene un `.dmg` universale (Apple Silicon + Intel, macOS 11 o successivo; viene compilato
+sul runner Intel, sempre disponibile). L'app non è firmata con un Apple Developer ID, quindi la prima volta Gatekeeper
+la blocca: esegui `xattr -cr /Applications/SecretClip.app`, oppure apri *Impostazioni di Sistema → Privacy e
+sicurezza → Apri comunque*. Sul Mac la scorciatoia della nota rapida è **⌘⌥N**, la finestra usa i
 semafori nativi sopra la barra laterale e tutte le scorciatoie mostrate nell'interfaccia usano ⌘.
 Non disponibili nell'app Mac: sblocco con Touch ID ed esclusione dalla cronologia appunti (funzioni solo Windows).
 
 ## Aspetto e temi
-Interfaccia moderna con font Inter e icone Lucide (entrambi inclusi in `web/vendor`, nulla viene caricato dal web).
-**Impostazioni → Aspetto → Tema**: Automatico (segue il sistema), Chiaro o Scuro; nell'app desktop si adegua anche
-la barra del titolo. Ogni quaderno ha un suo colore (pulsante tavolozza accanto al nome del quaderno), visibile nella
+Interfaccia "C1" con font Inter e icone Lucide (entrambi inclusi in `web/vendor`, nulla viene caricato dal web):
+pannelli pieni con bordo sottile, controlli a pillola, pallini dei quaderni disegnati come anelli e un mini quadrante
+come logo. **Impostazioni → Aspetto → Tema**: Automatico (segue il sistema), Chiaro o Scuro, oppure il pulsante
+sole/luna nella barra laterale e nella schermata di sblocco; nell'app desktop si adegua anche la barra del titolo.
+Il quadrante della schermata di sblocco reagisce alla password (gira, rosso + scatto se è sbagliata, verde + giro
+veloce se è giusta; solo colori con "riduci movimento"). Nell'elenco delle note un anello mostra lo stato di ogni
+nota: **rosso** = bloccata, **verde** = senza password o sbloccata. Ogni quaderno ha un suo colore (pulsante tavolozza accanto al nome del quaderno), visibile nella
 barra laterale, nell'elenco delle note e nell'editor.
 
 ## Versione web (PWA)
@@ -252,6 +281,7 @@ build-windows.ps1     build Windows con installazione automatica dei prerequisit
 package.json          CLI di Tauri (npm run dev / build)
 .github/workflows/    build Windows su GitHub Actions
 src-tauri/            app desktop (Rust): config, icone, login Google PKCE + portachiavi
+  src/oauth.rs        accesso Google / Microsoft (PKCE, portachiavi)
   src/lib.rs          comandi Google, browser, appunti, scorciatoia nota rapida (set_quick_shortcut)
   src/clipboard.rs    appunti esclusi dalla cronologia + svuotamento condizionato (arboard)
   src/browsers.rs     rilevamento browser installati (registro Windows, /Applications, PATH)
@@ -307,13 +337,16 @@ web/                  l'app vera e propria (identica per desktop e web)
 - [x] Cronologia delle versioni, conflitti affiancati, promemoria, quaderni annidati e protetti, testo cifrato
 - [x] Allegati PDF cifrati, tabelle, codice, formule, diagrammi, import/export, condivisione Android
 - [x] Sblocco biometrico (WebAuthn PRF) sui dispositivi che lo supportano
+- [x] Interfaccia italiano / inglese
+- [x] Sync su OneDrive in alternativa a Google Drive (account personali, pronto per Microsoft 365)
 
 **Fase 2: Desktop con Tauri** ✅ base pronta (login PKCE loopback, refresh token nel portachiavi, istanza singola)
 - [x] Scorciatoia globale "nota rapida"
 - [ ] Icona nella barra di sistema
 - [ ] Aggiornamenti automatici (tauri-plugin-updater, con firma)
 - [ ] Firma del codice dell'exe (evita l'avviso SmartScreen)
-- [ ] Build macOS e Linux (stesso progetto)
+- [x] Build macOS (`.dmg` universale), release GitHub automatiche
+- [ ] Build Linux (stesso progetto)
 
 **Fase 3: Android con Capacitor**
 - Stesso codice web impacchettato come app nativa.

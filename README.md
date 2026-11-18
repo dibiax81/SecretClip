@@ -1,11 +1,32 @@
-# SecretClip: encrypted notes synced with Google Drive
+<p align="center"><img src="web/icons/icon.svg" width="112" alt="SecretClip icon"></p>
+
+# SecretClip: encrypted notes synced with Google Drive or OneDrive
 
 *English · [Italiano](README.it.md)*
 
 A notes app with rich text, images, OCR, notebooks and search. Everything is encrypted **on the device**
-before it touches the disk or Google Drive. The same code (`web/`) runs:
-- as a **Windows desktop app** (Tauri): `.exe` / installer, no server to start;
+before it touches the disk or the cloud (Google Drive or Microsoft OneDrive). The same code (`web/`) runs:
+- as a **desktop app for Windows and macOS** (Tauri): installer / `.dmg`, no server to start;
 - as a **PWA** in the browser (phones too).
+
+## Download
+Every `v*` tag (e.g. `v0.2.0`, created from GitHub → *Releases → Draft a new release*) builds both apps and attaches
+them to the release: `SecretClip_<version>_universal.dmg` (macOS), the Windows installer and `SecretClip-portable.exe`.
+Without a tag, *Actions → Build Windows / Build macOS → Run workflow* gives the same files as artifacts.
+
+## What's new in 0.2.0
+- **New look "C1"**: unlock and first-run screens with a combination dial in the notebook colours: it spins while the
+  password is checked, turns **red** with a shake on a wrong password and **green** with a quick turn when it is accepted.
+  The whole app follows it, in a **near-black dark theme** and a **light theme**; sun/moon button for a quick switch.
+- **Lock-state rings** in the note list: red = locked note (shakes on hover), green = no password or unlocked.
+- **OneDrive** as an alternative to Google Drive (personal accounts; Microsoft 365 via tenant setting).
+- **Plain "sign in with Google"**: the Google client is embedded in the desktop builds, no keys to type in;
+  OAuth consent screen in production (no test users, no weekly sign-in).
+- **New app icon** (the dial), releases published automatically.
+- **Fixes**: a note's local version could be lost if the vault locked during a sync with a conflict; dialogs with
+  decrypted content (history, PDF viewer…) stayed visible over the lock screen; the title typed just before
+  protecting a note with a password was lost.
+
 
 The interface is available in **English and Italian** (Settings → Language, also on the unlock screen);
 by default it follows the system language.
@@ -20,7 +41,7 @@ powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
 The first time, the script installs the prerequisites with winget: Visual Studio Build Tools C++ (~3 GB), Rust and Node.js.
 Then it builds. The first build takes 5-10 minutes, later ones less than a minute. Result:
 - `src-tauri\target\release\secretclip.exe`: portable executable (~10 MB, copy it wherever you like)
-- `src-tauri\target\release\bundle\nsis\SecretClip_0.1.0_x64-setup.exe`: installer (Start menu, uninstall)
+- `src-tauri\target\release\bundle\nsis\SecretClip_0.2.0_x64-setup.exe`: installer (Start menu, uninstall)
 
 During development: `npm run dev` opens the app and reloads it on every change to the files in `web/`.
 
@@ -29,8 +50,9 @@ Upload the project to a GitHub repository (private is fine), open **Actions → 
 After about 10 minutes download the `SecretClip-windows` artifact with the exe and the installer.
 
 ### Differences from the web version
-- **Native Google sign-in**: consent opens in the system browser and is given **only once**. The refresh token
-  is stored in the **Windows Credential Manager** (not in the app database) and the token renews itself.
+- **Native Google / Microsoft sign-in**: consent opens in the system browser and is given **only once**. The refresh
+  token is stored in the system keychain (**Windows Credential Manager**, **macOS Keychain**), not in the app
+  database, and the token renews itself.
 - Single instance: if you open the app again, the window already open comes to the foreground.
 - Links (Ctrl+click) open in the default browser.
 - **Quick note from any app**: the global shortcut (default **Ctrl+Alt+N**, can be changed or turned off in Settings)
@@ -41,17 +63,21 @@ After about 10 minutes download the `SecretClip-windows` artifact with the exe a
   the two stay aligned through the Drive sync.
 
 ### macOS (unsigned build via GitHub Actions)
-Open **Actions → Build macOS → Run workflow**: after about 15 minutes download the `SecretClip-macos` artifact,
-which contains a universal `.dmg` (Apple Silicon + Intel, macOS 11 or later). The app is not signed with an
-Apple Developer ID, so the first time Gatekeeper blocks it: right click on the app → **Open**, or run
-`xattr -cr /Applications/SecretClip.app`. On the Mac the quick-note shortcut is **⌘⌥N**, the window uses the
+Open **Actions → Build macOS → Run workflow** (or publish a release): after about 10 minutes download the
+`SecretClip-macos` artifact, which contains a universal `.dmg` (Apple Silicon + Intel, macOS 11 or later; it is built
+on the Intel runner, which is always available). The app is not signed with an Apple Developer ID, so the first
+time Gatekeeper blocks it: run `xattr -cr /Applications/SecretClip.app`, or open *System Settings → Privacy &
+Security → Open Anyway*. On the Mac the quick-note shortcut is **⌘⌥N**, the window uses the
 native traffic lights over the sidebar, and every shortcut shown in the interface uses ⌘.
 Not available on the Mac app: Touch ID unlock and the exclusion from clipboard history (Windows-only features).
 
 ## Look and themes
-Modern interface with the Inter typeface and Lucide icons (both bundled in `web/vendor`, nothing loaded from the web).
-**Settings → Appearance → Theme**: Automatic (follows the system), Light or Dark; on the desktop app the window title
-bar follows too. Each notebook has its own colour (palette button next to the notebook name), shown in the sidebar,
+Interface "C1" with the Inter typeface and Lucide icons (both bundled in `web/vendor`, nothing loaded from the web):
+solid panels with hairline borders, pill controls, notebook dots drawn as rings and a mini dial as logo.
+**Settings → Appearance → Theme**: Automatic (follows the system), Light or Dark, or the sun/moon button in the sidebar
+and on the unlock screen; on the desktop app the window title bar follows too. The unlock screen's dial reacts to the
+password (spins, red + shake when wrong, green + quick turn when accepted; only colours with "reduce motion").
+In the note list a ring shows each note's state: **red** = locked, **green** = no password or unlocked. Each notebook has its own colour (palette button next to the notebook name), shown in the sidebar,
 in the note list and in the editor.
 
 ## Web version (PWA)
@@ -311,13 +337,15 @@ web/                  the app itself (identical for desktop and web)
 - [x] Encrypted PDF attachments, tables, code, formulas, diagrams, import/export, Android sharing
 - [x] Biometric unlock (WebAuthn PRF) on supporting devices
 - [x] English / Italian interface
+- [x] OneDrive sync as an alternative to Google Drive (personal accounts, Microsoft 365 ready)
 
 **Phase 2: Desktop with Tauri** ✅ base ready (loopback PKCE sign-in, refresh token in the keychain, single instance)
 - [x] Global "quick note" shortcut
 - [ ] System tray icon
 - [ ] Automatic updates (tauri-plugin-updater, signed)
 - [ ] Code signing of the exe (avoids the SmartScreen warning)
-- [ ] macOS and Linux builds (same project)
+- [x] macOS build (universal `.dmg`), automatic GitHub releases
+- [ ] Linux build (same project)
 
 **Phase 3: Android with Capacitor**
 - Same web code packaged as a native app.
