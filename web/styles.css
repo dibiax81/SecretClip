@@ -628,3 +628,90 @@ dialog button, dialog select { font-size: 14px; }
 .gate.vault { height: 100%; overflow-y: auto; justify-content: flex-start; padding: 32px 20px 16px; }
 .vault-wrap { margin: auto 0; }
 .vault-foot { position: static; width: 100%; margin-top: 28px; box-sizing: border-box; padding: 0 4px; }
+
+/* =====================================================================================
+   Theme "C1" — the look of the combination-dial gate screens, applied to the whole app.
+   Dark = near-black base, #111218 panels with a hairline border, pill controls.
+   Light = the same shapes on cool light greys. Ring/dial colours = notebook palette.
+   ===================================================================================== */
+:root {
+  --bg: #EDEFF4; --panel: #FFFFFF; --panel-2: #F3F4F8; --panel-3: #F8F9FB;
+  --line: #E3E6EE; --line-2: #D5D9E3; --fg: #1B1E28; --fg-2: #3A4050; --muted: #5F6678;
+  --accent: #4F46E5; --accent-fg: #FFFFFF; --accent-soft: #EEF0FF; --accent-line: #D9DCFF; --sel: #EEF0FF;
+  --shadow: 0 0 0 1px #E1E4EC, 0 6px 20px rgba(20,24,40,.05);
+  --pill: 999px; --radius-panel: 22px;
+  --nb0: #3B82F6; --nb1: #F97316; --nb2: #16A34A; --nb3: #DB2777; --nb4: #0D9488; --nb5: #7C3AED; --nb6: #D97706; --nb7: #64748B;
+  --dial-rim: #DCE0E8; --dial-hub: #FFFFFF; --dial-hub-line: #DCE0E8; --dial-ticks: #C3C8D4; --dial-pointer: #1B1E28;
+  --ring-err: #DC2626; --ring-ok: #16A34A;
+}
+:root[data-theme="dark"] {
+  --bg: #0B0C10; --panel: #111218; --panel-2: #1B1D26; --panel-3: #16171F;
+  --line: #22242F; --line-2: #2E3140; --fg: #E7E9F0; --fg-2: #C9CDD8; --muted: #9AA0B2;
+  --accent: #A5B4FC; --accent-fg: #111218; --accent-soft: rgba(165,180,252,.13); --accent-line: rgba(165,180,252,.32); --sel: rgba(165,180,252,.13);
+  --shadow: 0 0 0 1px #1F2230;
+  --nb0: #60A5FA; --nb1: #FB923C; --nb2: #4ADE80; --nb3: #F472B6; --nb4: #2DD4BF; --nb5: #A78BFA; --nb6: #FBBF24; --nb7: #94A3B8;
+  --dial-rim: #22242F; --dial-hub: #181A23; --dial-hub-line: #2A2D38; --dial-ticks: #3A3E4C; --dial-pointer: #E7E9F0;
+  --ring-err: #F87171; --ring-ok: #4ADE80;
+}
+
+/* gate screens follow the theme now (they were always dark) */
+.gate.vault { background: var(--bg); color: var(--fg); color-scheme: light; }
+:root[data-theme="light"] .gate.vault {
+  --bg: #EDEFF4; --panel: #FFFFFF; --panel-2: #F3F4F8; --fg: #1B1E28; --fg-2: #3A4050; --muted: #5F6678;
+  --line: #E3E6EE; --line-2: #D5D9E3; --accent: #4F46E5; --accent-fg: #FFFFFF; --accent-soft: #EEF0FF;
+  --accent-line: #D9DCFF; --danger: #B4233A;
+  --ring-err: #DC2626; --ring-ok: #16A34A;
+}
+:root[data-theme="dark"] .gate.vault { --bg: #0B0C10; color-scheme: dark; }
+:root[data-theme="light"] .vault::before { opacity: .07; }
+:root[data-theme="light"] .vault-pill { box-shadow: 0 6px 20px rgba(20,24,40,.06); }
+:root[data-theme="light"] .vault:has(.dial.error) .vault-pill { box-shadow: 0 0 0 4px rgba(220,38,38,.12); }
+:root[data-theme="light"] .pill-eye:hover, :root[data-theme="light"] .vault-ghost:hover { background: rgba(27,30,40,.05); }
+.dial-rim { stroke: var(--dial-rim); }
+.dial-hub { fill: var(--dial-hub); stroke: var(--dial-hub-line); }
+.dial-ticks { stroke: var(--dial-ticks); }
+.dial-pointer { fill: var(--dial-pointer); }
+
+/* panels: solid, hairline border, bigger radius */
+html, body { background: var(--bg); }
+.sidebar { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none; border-radius: var(--radius-panel);
+  box-shadow: var(--shadow); --side-fg: var(--fg-2); --side-muted: var(--muted); --side-hi: var(--panel-2); }
+.list-pane, .editor-pane { border-radius: var(--radius-panel); box-shadow: var(--shadow); }
+
+/* brand: mini dial instead of the solid tile */
+.logo-tile.mini-dial { position: relative; background: none; box-shadow: none; width: 34px; height: 34px; }
+.mini-dial .dial-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mini-dial .dial-lock { position: absolute; inset: 0; display: grid; place-items: center; color: var(--accent); }
+
+/* navigation */
+.nav-item { border-radius: 12px; }
+.nav-item.active { background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); color: var(--fg); }
+:root[data-theme="dark"] .nav-item:hover { background: rgba(255,255,255,.04); }
+.nb-dot { width: 10px; height: 10px; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 2.5px var(--nb, var(--muted)); }
+
+/* pills: search, new note, notebook picker, footer buttons */
+.search-box input { height: 38px; border-radius: var(--pill); background: var(--panel-2); border: 1px solid transparent; }
+.search-box input:focus { background: var(--panel); border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+#btn-new-note { border-radius: var(--pill) 6px 6px var(--pill); }
+#btn-new-menu { border-radius: 6px var(--pill) var(--pill) 6px; }
+.nb-select { border-radius: var(--pill); background: var(--panel-2); padding: 0 6px 0 12px; }
+.sync-card { border-radius: 16px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
+:root[data-theme="dark"] .sync-card { background: var(--panel-2); }
+.foot-row .soft { border-radius: var(--pill); background: var(--panel-2); }
+:root[data-theme="dark"] .foot-row .soft { background: var(--panel-2); }
+.foot-row .soft:hover { box-shadow: inset 0 0 0 1px var(--line-2); }
+button.primary { border-radius: var(--pill); }
+input[type="text"], input[type="password"], input[type="search"], input[type="number"], select { border-radius: 12px; }
+
+/* note list */
+.note-item { border-radius: 16px; }
+.note-item.active { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+:root[data-theme="dark"] .note-item:hover:not(.active) { background: rgba(255,255,255,.035); }
+
+/* editor */
+.toolbar { border-radius: 16px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
+:root[data-theme="dark"] .toolbar { box-shadow: inset 0 0 0 1px #1F2230; }
+
+/* dialogs, menus, toasts */
+dialog { border-radius: 22px; }
+:root[data-theme="dark"] dialog { background: var(--panel); border: 1px solid var(--line-2); }

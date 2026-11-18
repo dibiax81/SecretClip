@@ -6,7 +6,8 @@
 import { icon } from './icons.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const COLORS = ['#60A5FA', '#FB923C', '#4ADE80', '#F472B6', '#2DD4BF', '#A78BFA', '#FBBF24', '#94A3B8'];
+// segment colours come from the theme (--nb0 … --nb7 in styles.css: the notebook palette, light or dark)
+const COLORS = [0, 1, 2, 3, 4, 5, 6, 7].map(i => `var(--nb${i})`);
 const SIZE = 260, C = SIZE / 2;
 
 function svgEl(tag, attrs) {
@@ -41,6 +42,18 @@ function ticks(r1, r2, n) {
     }));
   }
   return g;
+}
+
+/** Small dial for the sidebar brand: 8 coloured segments around the lock. */
+export function buildMiniDial(el, size = 34) {
+  const svg = svgEl('svg', { viewBox: `0 0 ${SIZE} ${SIZE}`, width: size, height: size, 'aria-hidden': 'true', class: 'dial-svg' });
+  svg.append(segments(112, 22, 12, 'dial-outer'));
+  const hub = document.createElement('span');
+  hub.className = 'dial-lock';
+  hub.append(icon('lock', Math.round(size * .44)));
+  el.replaceChildren(svg, hub);
+  el.classList.add('mini-dial');
+  return el;
 }
 
 /** Build the dial inside el (an empty element). Returns el. */

@@ -14,7 +14,7 @@ import { icon, applyIcons } from './icons.js';
 import { diff, diffHtml, diffStats, htmlToPlain } from './diff.js';
 import { initEmbeds, LANG_RE } from './embeds.js';
 import * as bio from './bio.js';
-import { buildDial, setDial, dialSuccess } from './dial.js';
+import { buildDial, buildMiniDial, setDial, dialSuccess } from './dial.js';
 import * as importers from './importers.js';
 import { t as T, tp as Tp, lang, locale, langPref, setLang, translateDom } from './i18n.js';
 
@@ -2702,6 +2702,7 @@ for (const slot of document.querySelectorAll('.lang-slot')) {
 /* combination dial of the gate screens + show/hide password */
 buildDial($('#lock-dial'));
 buildDial($('#setup-dial'), { lockSize: 32 });
+buildMiniDial($('.brand .logo-tile'));
 function setPassVisible(on) {
   const b = $('#btn-show-pass');
   $('#unlock-pass').type = on ? 'text' : 'password';
