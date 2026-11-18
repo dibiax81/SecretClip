@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; worker-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://www.googleapis.com https://accounts.google.com/gsi/; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; worker-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://www.googleapis.com https://accounts.google.com/gsi/ https://graph.microsoft.com https://login.microsoftonline.com https://*.microsoftpersonalcontent.com https://*.1drv.com https://*.sharepoint.com https://*.livefilestore.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'none'">
   <meta name="theme-color" content="#E8EBF3" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#111218" media="(prefers-color-scheme: dark)">
   <title>SecretClip</title>
@@ -31,6 +31,8 @@
       <label class="vault-field oauth-field">Google Client ID<input type="text" id="setup-client-id" placeholder="xxxx.apps.googleusercontent.com"></label>
       <label class="vault-field desktop-only oauth-field">Google Client secret<input type="password" id="setup-client-secret" placeholder="GOCSPX-…" autocomplete="off"></label>
       <button id="btn-restore" class="vault-ghost"><i data-icon="cloud-check"></i><span>Ripristina da Google Drive</span></button>
+      <label class="vault-field oauth-ms-field">Microsoft Client ID<input type="text" id="setup-ms-client-id" placeholder="11111111-2222-3333-4444-555555555555"></label>
+      <button id="btn-restore-ms" class="vault-ghost"><i data-icon="cloud-check"></i><span>Ripristina da OneDrive</span></button>
       <p class="error" id="setup-error" role="alert"></p>
     </div>
     <div class="vault-foot"><span><i data-icon="shield" data-size="14"></i><span>Cifrato sul dispositivo</span></span><div class="vault-foot-r"><button type="button" class="vault-ghost icon-btn theme-toggle" title="Passa al tema scuro" aria-label="Passa al tema scuro"></button><div class="lang-slot"></div></div></div>
@@ -70,7 +72,7 @@
       <button class="nav-item rem-nav" data-nb="__reminders">Promemoria</button>
       <button class="nav-item trash-nav" data-nb="__trash">Cestino</button>
       <div class="sidebar-foot">
-        <button id="btn-sync" class="sync-card" title="Sincronizza"><i data-icon="sync"></i><span class="sync-text"><b>Google Drive</b><span id="sync-status" class="sync-status">Drive: non collegato</span></span></button>
+        <button id="btn-sync" class="sync-card" title="Sincronizza"><i data-icon="sync"></i><span class="sync-text"><b id="sync-name">Google Drive</b><span id="sync-status" class="sync-status">Drive: non collegato</span></span></button>
         <div class="foot-row">
           <button id="btn-settings" class="soft"><i data-icon="settings" data-size="16"></i><span>Impostazioni</span></button>
           <button type="button" id="btn-theme" class="soft icon-only theme-toggle" title="Passa al tema scuro" aria-label="Passa al tema scuro"></button>
@@ -177,9 +179,32 @@
     <form method="dialog" class="dlg">
       <h2>Impostazioni</h2>
       <fieldset>
-        <legend>Google Drive</legend>
-        <label class="oauth-field">Google Client ID<input type="text" id="client-id" placeholder="xxxx.apps.googleusercontent.com"></label>
-        <label class="desktop-only oauth-field">Google Client secret (client "App desktop")<input type="password" id="client-secret" placeholder="GOCSPX-…" autocomplete="off"></label>
+        <legend>Sincronizzazione nel cloud</legend>
+        <label>Servizio
+          <select id="cloud-provider">
+            <option value="google">Google Drive</option>
+            <option value="onedrive">OneDrive (account Microsoft personale o Microsoft 365)</option>
+          </select>
+        </label>
+        <div class="cloud-google">
+          <label class="oauth-field">Google Client ID<input type="text" id="client-id" placeholder="xxxx.apps.googleusercontent.com"></label>
+          <label class="desktop-only oauth-field">Google Client secret (client "App desktop")<input type="password" id="client-secret" placeholder="GOCSPX-…" autocomplete="off"></label>
+        </div>
+        <div class="cloud-onedrive" hidden>
+          <label class="oauth-ms-field">Microsoft Client ID<input type="text" id="ms-client-id" placeholder="11111111-2222-3333-4444-555555555555"></label>
+          <p class="muted small">Le note cifrate vanno nella cartella <code>App/SecretClip</code> del tuo OneDrive: l'app vede solo quella.</p>
+          <details class="ms-advanced">
+            <summary>Microsoft 365 aziendale (avanzate)</summary>
+            <label>Tenant<input type="text" id="ms-tenant" placeholder="common" spellcheck="false"></label>
+            <p class="muted small">common = account personali e aziendali · consumers = solo personali · oppure il dominio o l'ID della tua organizzazione (es. contoso.onmicrosoft.com).</p>
+            <label>Permesso
+              <select id="ms-scope">
+                <option value="Files.ReadWrite.AppFolder">Solo la cartella dell'app (consigliato)</option>
+                <option value="Files.ReadWrite">Tutto il OneDrive (se l'organizzazione non consente il permesso limitato)</option>
+              </select>
+            </label>
+          </details>
+        </div>
         <div class="row">
           <button type="button" id="btn-connect" class="secondary">Collega Drive</button>
           <button type="button" id="btn-disconnect" class="secondary">Scollega</button>

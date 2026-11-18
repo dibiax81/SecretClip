@@ -2,6 +2,8 @@
 import * as C from './crypto.js';
 import * as db from './db.js';
 import * as drive from './drive.js';
+import * as onedrive from './onedrive.js';
+import * as cloud from './cloud.js';
 import { sync, fetchRemoteVault } from './sync.js';
 import { recognize, terminate as ocrTerminate } from './ocr.js';
 import { initBlocks } from './blocks.js';
@@ -86,6 +88,14 @@ const settings = {
   set driveLinked(v) { localStorage.setItem('sc.driveLinked', v ? '1' : '0'); },
   get clientSecret() { return drive.builtinClient ? drive.builtinClient.clientSecret : localStorage.getItem('sc.clientSecret') || ''; },
   set clientSecret(v) { localStorage.setItem('sc.clientSecret', v.trim()); },
+  // Microsoft OneDrive: client embedded in the build (desktop) or typed in; tenant/permission can be
+  // changed in the settings for a Microsoft 365 organisation even with the embedded client.
+  get msClientId() { return onedrive.builtinClient?.clientId || localStorage.getItem('sc.msClientId') || ''; },
+  set msClientId(v) { localStorage.setItem('sc.msClientId', v.trim()); },
+  get msTenant() { return localStorage.getItem('sc.msTenant') || onedrive.builtinClient?.tenant || onedrive.DEFAULT_TENANT; },
+  set msTenant(v) { v = v.trim(); v ? localStorage.setItem('sc.msTenant', v) : localStorage.removeItem('sc.msTenant'); },
+  get msScope() { return localStorage.getItem('sc.msScope') || onedrive.builtinClient?.scope || onedrive.DEFAULT_SCOPE; },
+  set msScope(v) { localStorage.setItem('sc.msScope', v); },
   get clipSecs() { const v = localStorage.getItem('sc.clipSecs'); return v == null ? 30 : Number(v); },
   set clipSecs(v) { localStorage.setItem('sc.clipSecs', String(v)); },
   /** seconds in the background before locking: -1 = never, 0 = immediately */
@@ -94,6 +104,16 @@ const settings = {
   get quickKey() { const v = localStorage.getItem('sc.quickKey'); return v == null ? 'CommandOrControl+Alt+N' : v; },
   set quickKey(v) { localStorage.setItem('sc.quickKey', v.trim()); },
 };
+
+/* ---------- cloud service (Google Drive / OneDrive) ---------- */
+/** Sign in to the chosen service. interactive=false: only silent renewal. */
+function cloudConnect(interactive) {
+  return cloud.provider() === 'onedrive'
+    ? onedrive.connect({ clientId: settings.msClientId, tenant: settings.msTenant, scope: settings.msScope }, interactive)
+    : drive.connect(settings.clientId, interactive, settings.clientSecret);
+}
+const cloudConfigured = () => (cloud.provider() === 'onedrive' ? !!settings.msClientId : !!settings.clientId);
+const signInMsg = () => (drive.isDesktop ? T('Completa l\'accesso nel browser che si è aperto…') : T('Connessione a {0}…', cloud.label()));
 
 /* ---------- UI helpers ---------- */
 function show(name) {
@@ -309,6 +329,8 @@ async function init() {
   state.meta = await db.getMeta('vault');
   // Desktop build with embedded Google client: plain "sign in with Google", no Client ID fields.
   if (await drive.loadBuiltinClient()) document.body.classList.add('google-builtin');
+  if (await onedrive.loadBuiltinClient()) document.body.classList.add('ms-builtin');
+  $('#sync-name').textContent = cloud.label();
   $('#setup-client-id').value = settings.clientId;
   $('#setup-client-secret').value = settings.clientSecret;
   if (state.meta) { show('lock'); $('#unlock-pass').focus(); refreshBioUi(); } else show('setup');
@@ -348,28 +370,36 @@ $('#form-create').addEventListener('submit', async e => {
   renderAll();
 });
 
-$('#btn-restore').addEventListener('click', async () => {
+async function restoreFrom(p) {
   const err = $('#setup-error');
   try {
-    if (!drive.builtinClient) {
+    if (p === 'google' && !drive.builtinClient) {
       const cid = $('#setup-client-id').value.trim();
       if (!cid) throw new Error(T('Inserisci il Google Client ID'));
       settings.clientId = cid;
       settings.clientSecret = $('#setup-client-secret').value;
     }
-    const cid = settings.clientId;
-    err.textContent = drive.isDesktop ? T('Completa l\'accesso nel browser che si è aperto…') : T('Connessione a Google Drive…');
-    await drive.connect(cid, true, settings.clientSecret);
+    if (p === 'onedrive' && !onedrive.builtinClient) {
+      const cid = $('#setup-ms-client-id').value.trim();
+      if (!cid) throw new Error(T('Inserisci prima il Client ID Microsoft nelle impostazioni'));
+      settings.msClientId = cid;
+    }
+    cloud.setProvider(p);
+    $('#sync-name').textContent = cloud.label();
+    err.textContent = signInMsg();
+    await cloudConnect(true);
     settings.driveLinked = true;
     const remote = await fetchRemoteVault();
-    if (!remote) throw new Error(T('Nessun archivio SecretClip trovato su questo Drive'));
+    if (!remote) throw new Error(T('Nessun archivio SecretClip trovato su {0}', cloud.label()));
     await db.setMeta('vault', remote);
     state.meta = remote;
     err.textContent = '';
     show('lock');
     toast(T('Archivio trovato: inserisci la password per sbloccarlo'));
   } catch (ex) { err.textContent = ex.message; }
-});
+}
+$('#btn-restore').addEventListener('click', () => restoreFrom('google'));
+$('#btn-restore-ms').addEventListener('click', () => restoreFrom('onedrive'));
 
 $('#form-unlock').addEventListener('submit', async e => {
   e.preventDefault();
@@ -404,9 +434,9 @@ async function afterUnlock() {
   checkReminders(); // including those that fell due while the app was closed
   if (state.pendingQuick) { state.pendingQuick = false; quickNote(); }
   processShares().catch(ex => toast(T('Contenuto condiviso: ') + ex.message, 6000));
-  if (settings.driveLinked && settings.clientId) {
+  if (settings.driveLinked && cloudConfigured()) {
     try {
-      if (!drive.isConnected()) await drive.connect(settings.clientId, false, settings.clientSecret);
+      if (!cloud.isConnected()) await cloudConnect(false);
       doSync();
     } catch { updateSyncStatus(T('Drive: premi Sincronizza per riconnettere')); }
   }
@@ -1780,22 +1810,22 @@ editor.addEventListener('drop', async e => {
 /* ---------- Drive sync ---------- */
 function updateSyncStatus(text) {
   const s = text ||
-    (drive.isConnected() ? T('Drive: collegato') : settings.driveLinked ? T('Drive: da riconnettere') : T('Drive: non collegato'));
+    (cloud.isConnected() ? T('Drive: collegato') : settings.driveLinked ? T('Drive: da riconnettere') : T('Drive: non collegato'));
   const short = s.replace(/^Drive:\s*/, '');
   $('#sync-status').textContent = short.charAt(0).toUpperCase() + short.slice(1);
   $('#sync-status').title = s;
 }
 
 function scheduleSync() {
-  if (!drive.isConnected()) return;
+  if (!cloud.isConnected()) return;
   clearTimeout(state.syncTimer);
   state.syncTimer = setTimeout(doSync, 4000);
 }
-setInterval(() => { if (state.key && drive.isConnected()) doSync(); }, 120_000);
+setInterval(() => { if (state.key && cloud.isConnected()) doSync(); }, 120_000);
 
 async function doSync() {
   if (state.syncing || !state.key) return;
-  if (!drive.isConnected()) { updateSyncStatus(); return; }
+  if (!cloud.isConnected()) { updateSyncStatus(); return; }
   state.syncing = true;
   updateSyncStatus(T('Drive: sincronizzazione…'));
   try {
@@ -1831,8 +1861,8 @@ async function doSync() {
 
 $('#btn-sync').addEventListener('click', async () => {
   try {
-    if (!drive.isConnected()) {
-      await drive.connect(settings.clientId, true, settings.clientSecret);
+    if (!cloud.isConnected()) {
+      await cloudConnect(true);
       settings.driveLinked = true;
     }
     await doSync();
@@ -1845,6 +1875,12 @@ const smsg = t => { $('#settings-msg').textContent = t; };
 $('#btn-settings').addEventListener('click', () => {
   $('#client-id').value = settings.clientId;
   $('#client-secret').value = settings.clientSecret;
+  $('#cloud-provider').value = cloud.provider();
+  $('#ms-client-id').value = settings.msClientId;
+  $('#ms-tenant').value = localStorage.getItem('sc.msTenant') || '';
+  $('#ms-tenant').placeholder = onedrive.builtinClient?.tenant || onedrive.DEFAULT_TENANT;
+  $('#ms-scope').value = settings.msScope;
+  showCloudFields();
   $('#autolock').value = settings.autolock;
   $('#lock-hide').value = String(settings.lockHide);
   $('#clip-secs').value = settings.clipSecs;
@@ -1854,6 +1890,28 @@ $('#btn-settings').addEventListener('click', () => {
   dlg.showModal();
 });
 $('#client-id').addEventListener('change', e => { settings.clientId = e.target.value; });
+$('#ms-client-id').addEventListener('change', e => { settings.msClientId = e.target.value; });
+$('#ms-tenant').addEventListener('change', e => { settings.msTenant = e.target.value; });
+$('#ms-scope').addEventListener('change', e => { settings.msScope = e.target.value; });
+function showCloudFields() {
+  const od = $('#cloud-provider').value === 'onedrive';
+  $('.cloud-google').hidden = od;
+  $('.cloud-onedrive').hidden = !od;
+  $('#btn-connect').textContent = T('Collega {0}', cloud.label($('#cloud-provider').value));
+}
+/** Switch service: disconnect the old one and mark every record to upload, so the whole vault moves. */
+$('#cloud-provider').addEventListener('change', async e => {
+  const next = e.target.value;
+  if (next === cloud.provider()) { showCloudFields(); return; }
+  cloud.disconnect();
+  settings.driveLinked = false;
+  cloud.setProvider(next);
+  for (const r of await db.getAllItems()) await db.putItem({ ...r, dirty: true });
+  $('#sync-name').textContent = cloud.label();
+  showCloudFields();
+  updateSyncStatus();
+  smsg(T('Servizio cambiato in {0}: premi “Collega” e l\'archivio verrà copiato lì. I file sul servizio precedente restano dove sono.', cloud.label()));
+});
 $('#client-secret').addEventListener('change', e => { settings.clientSecret = e.target.value; });
 $('#autolock').addEventListener('change', e => { settings.autolock = Math.max(1, Math.min(120, Number(e.target.value) || 5)); });
 $('#lock-hide').addEventListener('change', e => { settings.lockHide = Number(e.target.value); });
@@ -1876,23 +1934,28 @@ $('#quick-key').addEventListener('change', async e => {
 
 $('#btn-connect').addEventListener('click', async () => {
   try {
-    if (!drive.builtinClient) {
+    if (cloud.provider() === 'google' && !drive.builtinClient) {
       settings.clientId = $('#client-id').value;
       settings.clientSecret = $('#client-secret').value;
     }
-    smsg(drive.isDesktop ? T('Completa l\'accesso nel browser che si è aperto…') : T('Connessione…'));
-    await drive.connect(settings.clientId, true, settings.clientSecret);
+    if (cloud.provider() === 'onedrive') {
+      if (!onedrive.builtinClient) settings.msClientId = $('#ms-client-id').value;
+      settings.msTenant = $('#ms-tenant').value;
+      settings.msScope = $('#ms-scope').value;
+    }
+    smsg(signInMsg());
+    await cloudConnect(true);
     settings.driveLinked = true;
-    smsg(T('Drive collegato. Sincronizzazione in corso…'));
+    smsg(T('{0} collegato. Sincronizzazione in corso…', cloud.label()));
     await doSync();
-    smsg(T('Drive collegato e sincronizzato.'));
+    smsg(T('{0} collegato e sincronizzato.', cloud.label()));
   } catch (ex) { smsg(ex.message); }
 });
 $('#btn-disconnect').addEventListener('click', () => {
-  drive.disconnect();
+  cloud.disconnect();
   settings.driveLinked = false;
   updateSyncStatus();
-  smsg(T('Drive scollegato (i file cifrati restano sul Drive).'));
+  smsg(T('{0} scollegato (i file cifrati restano lì).', cloud.label()));
 });
 
 $('#btn-change-pass').addEventListener('click', async () => {

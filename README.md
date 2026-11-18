@@ -216,6 +216,34 @@ then unlock with the same password.
 Web version: the Google token lasts about 1 hour. When it expires, the status shows "press Sync" and one click renews it.
 The desktop app renews it by itself.
 
+## Setting up OneDrive (alternative to Google Drive, about 10 minutes)
+SecretClip syncs with **one service at a time**: choose it in ⚙ Settings → *Cloud sync*. Switching service
+copies the whole vault to the new one; the files on the old one stay where they are.
+The encrypted files go to the `Apps/SecretClip` folder of the user's OneDrive (the app sees only that folder).
+
+1. Go to https://entra.microsoft.com (or https://portal.azure.com) → **App registrations → New registration**.
+2. Name: `SecretClip` (it becomes the folder name). Supported account types:
+   **Accounts in any organizational directory and personal Microsoft accounts** (works for both personal
+   accounts and Microsoft 365).
+3. **Authentication → Add a platform → Mobile and desktop applications**, custom redirect URIs
+   `http://localhost` and `http://127.0.0.1` (the port is chosen at sign-in). No client secret is needed:
+   it is a public client protected by PKCE.
+4. **API permissions → Add → Microsoft Graph → Delegated**: `Files.ReadWrite.AppFolder` (and `offline_access`).
+5. Copy the **Application (client) ID** into the GitHub repository: *Settings → Secrets and variables →
+   Actions → New repository secret* `MS_CLIENT_ID`. The macOS and Windows builds embed it.
+6. Web version (optional): **Add a platform → Single-page application** with redirect URI
+   `https://<your-site>/auth-ms.html`, then type the Client ID in the settings. Microsoft keeps web
+   sign-ins for about a day: after that, one click on Sync.
+
+**Microsoft 365 for work** is already supported by the default tenant `common`. Notes:
+- many organisations allow third-party apps only after **admin consent**: the IT admin grants it once
+  for everyone in *Enterprise applications → SecretClip → Permissions*;
+- for one organisation only, set the repository variable `MS_TENANT` (its domain or tenant ID) or change
+  it in ⚙ Settings → *Microsoft 365 for work (advanced)*;
+- if the organisation's policy rejects the app-folder permission, choose *The whole OneDrive* there
+  (repository variable `MS_SCOPE=Files.ReadWrite`) and add that permission to the app registration;
+- a *verified publisher* (Microsoft AI Cloud Partner Program) removes the "unverified" label on the consent page.
+
 ## Publishing (to use it from your phone)
 Any static HTTPS hosting works: GitHub Pages, Cloudflare Pages, Netlify. Upload the `web/` folder as it is
 and add the URL to the authorized origins. On the phone, open the site and choose "Add to Home screen" to install it.
@@ -226,6 +254,7 @@ build-windows.ps1     Windows build with automatic installation of the prerequis
 package.json          Tauri CLI (npm run dev / build)
 .github/workflows/    Windows build on GitHub Actions
 src-tauri/            desktop app (Rust): config, icons, Google PKCE sign-in + keychain
+  src/oauth.rs        sign-in Google / Microsoft (PKCE, keychain)
   src/lib.rs          Google, browser, clipboard, quick-note shortcut and language commands
   src/clipboard.rs    clipboard kept out of the history + conditional clearing (arboard)
   src/browsers.rs     detection of installed browsers (Windows registry, /Applications, PATH)
@@ -240,6 +269,8 @@ web/                  the app itself (identical for desktop and web)
   js/crypto.js        vault, key derivation, AES-GCM encryption
   js/db.js            IndexedDB (encrypted data only)
   js/drive.js         OAuth (GIS on the web, native commands on desktop) + Drive REST v3
+  js/onedrive.js      Microsoft sign-in (PKCE) + Graph app folder, metadata in the file name
+  js/cloud.js         chosen service (Google Drive / OneDrive)
   js/sync.js          last-writer-wins sync, conflicts, tombstones
   js/blocks.js        block editing (handle, selection, dragging, undo)
   js/links.js         automatic links and the link context menu

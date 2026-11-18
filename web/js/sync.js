@@ -1,11 +1,11 @@
-// SecretClip — local <-> Google Drive sync algorithm.
+// SecretClip — local <-> cloud (Google Drive or OneDrive, see cloud.js) sync algorithm.
 // Strategy: every record has updatedAt; the most recent one wins ("last writer wins").
 // If a record changed locally is overtaken by a more recent remote version,
 // the local version is returned as a "conflict" and the app keeps it for comparison.
 // Deletions are "tombstones" (deleted: true) so they propagate to the other devices.
 
 import * as db from './db.js';
-import * as drive from './drive.js';
+import * as drive from './cloud.js';
 import { t as T } from './i18n.js';
 
 const itemName = id => `item-${id}.json`;
@@ -32,7 +32,7 @@ export async function sync() {
     await drive.upload('vault.json', meta, vProps);
   } else {
     if (vf.appProperties?.vaultId && vf.appProperties.vaultId !== meta.vaultId) {
-      throw new Error(T('Su questo Google Drive c\'è già un archivio SecretClip diverso. Usa "Ripristina da Drive" su un dispositivo vuoto, oppure un altro account.'));
+      throw new Error(T('Su questo {0} c\'è già un archivio SecretClip diverso. Usa "Ripristina" su un dispositivo vuoto, oppure un altro account.', drive.label()));
     }
     const rUpd = Number(vf.appProperties?.updatedAt || 0);
     if (meta.updatedAt > rUpd) {

@@ -213,6 +213,35 @@ poi sblocca con la stessa password.
 Versione web: il token Google dura circa 1 ora. Quando scade, lo stato mostra "premi Sincronizza" e un clic lo rinnova.
 L'app desktop lo rinnova da sola.
 
+## Configurare OneDrive (alternativa a Google Drive, circa 10 minuti)
+SecretClip si sincronizza con **un servizio alla volta**: lo scegli in ⚙ Impostazioni → *Sincronizzazione nel
+cloud*. Cambiando servizio l'intero archivio viene copiato sul nuovo; i file su quello vecchio restano dove sono.
+I file cifrati vanno nella cartella `App/SecretClip` del OneDrive dell'utente (l'app vede solo quella).
+
+1. Vai su https://entra.microsoft.com (o https://portal.azure.com) → **Registrazioni app → Nuova registrazione**.
+2. Nome: `SecretClip` (diventa il nome della cartella). Tipi di account supportati:
+   **Account in qualsiasi directory organizzativa e account Microsoft personali** (vale sia per gli account
+   personali sia per Microsoft 365).
+3. **Autenticazione → Aggiungi una piattaforma → Applicazioni per dispositivi mobili e desktop**, URI di
+   reindirizzamento personalizzati `http://localhost` e `http://127.0.0.1` (la porta viene scelta all'accesso).
+   Non serve un client secret: è un client pubblico protetto da PKCE.
+4. **Autorizzazioni API → Aggiungi → Microsoft Graph → Delegate**: `Files.ReadWrite.AppFolder` (e `offline_access`).
+5. Copia l'**ID applicazione (client)** nel repository GitHub: *Settings → Secrets and variables → Actions →
+   New repository secret* `MS_CLIENT_ID`. Le build macOS e Windows lo incorporano.
+6. Versione web (facoltativa): **Aggiungi una piattaforma → Applicazione a pagina singola** con URI
+   `https://<tuo-sito>/auth-ms.html`, poi inserisci il Client ID nelle impostazioni. Microsoft fa durare
+   l'accesso web circa un giorno: dopo basta un clic su Sincronizza.
+
+**Microsoft 365 aziendale** è già supportato dal tenant predefinito `common`. Da sapere:
+- molte organizzazioni consentono app di terze parti solo con il **consenso dell'amministratore**: l'IT lo
+  concede una volta per tutti in *Applicazioni aziendali → SecretClip → Autorizzazioni*;
+- per una sola organizzazione imposta la variabile del repository `MS_TENANT` (dominio o ID tenant) oppure
+  cambiala in ⚙ Impostazioni → *Microsoft 365 aziendale (avanzate)*;
+- se la policy dell'organizzazione rifiuta il permesso limitato alla cartella dell'app, scegli lì *Tutto il
+  OneDrive* (variabile `MS_SCOPE=Files.ReadWrite`) e aggiungi quel permesso alla registrazione;
+- un *editore verificato* (Microsoft AI Cloud Partner Program) toglie la scritta "non verificata" dalla
+  pagina di consenso.
+
 ## Pubblicazione (per usarla dal telefono)
 Qualsiasi hosting statico HTTPS va bene: GitHub Pages, Cloudflare Pages, Netlify. Carica la cartella `web/` così com'è
 e aggiungi l'URL alle origini autorizzate. Dal telefono, apri il sito e scegli "Aggiungi a schermata Home" per installarla.
@@ -234,6 +263,8 @@ web/                  l'app vera e propria (identica per desktop e web)
   js/crypto.js        vault, derivazione chiave, cifratura AES-GCM
   js/db.js            IndexedDB (solo dati cifrati)
   js/drive.js         OAuth (GIS sul web, comandi nativi su desktop) + Drive REST v3
+  js/onedrive.js      accesso Microsoft (PKCE) + cartella app Graph, metadati nel nome file
+  js/cloud.js         servizio scelto (Google Drive / OneDrive)
   js/sync.js          sincronizzazione last-writer-wins, conflitti, tombstone
   js/blocks.js        editing a blocchi (maniglia, selezione, trascinamento, annulla)
   js/links.js         link automatici e menu contestuale dei link

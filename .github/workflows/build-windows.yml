@@ -36,6 +36,12 @@ jobs:
           # If missing, the app falls back to asking for the Client ID in its settings.
           SECRETCLIP_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID || vars.GOOGLE_CLIENT_ID }}
           SECRETCLIP_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET || vars.GOOGLE_CLIENT_SECRET }}
+          # Microsoft OneDrive (public client, no secret): Application (client) ID of the app registration.
+          # MS_TENANT: common (default, personal + Microsoft 365), consumers, organizations or a tenant id/domain.
+          # MS_SCOPE: Files.ReadWrite.AppFolder (default) or Files.ReadWrite.
+          SECRETCLIP_MS_CLIENT_ID: ${{ secrets.MS_CLIENT_ID || vars.MS_CLIENT_ID }}
+          SECRETCLIP_MS_TENANT: ${{ vars.MS_TENANT }}
+          SECRETCLIP_MS_SCOPE: ${{ vars.MS_SCOPE }}
 
       - uses: actions/upload-artifact@v4
         with:

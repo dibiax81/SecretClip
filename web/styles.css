@@ -744,3 +744,11 @@ dialog { border-radius: 22px; }
 .foot-row { gap: 6px; }
 .foot-row .soft:not(.icon-only) { flex: 1 1 auto; min-width: 0; }
 .foot-row .icon-only, .foot-row .theme-toggle { flex: 0 0 38px; width: 38px; padding: 0; }
+
+/* ---------- cloud service choice (Google Drive / OneDrive) ---------- */
+body.ms-builtin .oauth-ms-field { display: none; }
+.cloud-onedrive p.small, .ms-advanced p.small { font-size: 12px; margin: 4px 0 8px; }
+.cloud-onedrive code { font-size: 12px; }
+.ms-advanced { margin: 6px 0 10px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+.ms-advanced summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--fg-2); }
+.ms-advanced[open] summary { margin-bottom: 8px; }
