@@ -19,6 +19,8 @@ import * as bio from './bio.js';
 import { buildDial, buildMiniDial, setDial, dialSuccess, statusRing, pulse } from './dial.js';
 import * as importers from './importers.js';
 import { t as T, tp as Tp, lang, locale, langPref, setLang, translateDom } from './i18n.js';
+import { initPanes } from './panes.js';
+import { initFeatures } from './features.js';
 
 /* ---------- theme (light / dark / automatic) and platform ---------- */
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -154,11 +156,13 @@ const fmtDate = ts => new Date(ts).toLocaleString(locale, { day: '2-digit', mont
 
 /* ---------- HTML sanitising (pasted and loaded content) ---------- */
 const ALLOWED = new Set(['P','DIV','BR','SPAN','B','STRONG','I','EM','U','S','STRIKE','DEL','H1','H2','H3','H4','UL','OL','LI',
-  'PRE','CODE','BLOCKQUOTE','A','IMG','TABLE','THEAD','TBODY','TR','TD','TH','HR','SUB','SUP']);
+  'PRE','CODE','BLOCKQUOTE','A','IMG','TABLE','THEAD','TBODY','TR','TD','TH','HR','SUB','SUP','MARK']);
 const DROP = new Set(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','LINK','META','SVG','MATH','FORM','INPUT','BUTTON',
   'TEXTAREA','SELECT','NOSCRIPT','TEMPLATE','VIDEO','AUDIO','CANVAS','FRAME','FRAMESET','BASE']);
 const SAFE_CLASSES = new Set(['checklist', 'checked', 'ocr-text', 'note-link', 'math', 'math-block', 'mermaid-block',
-  'secret', 'pdf-att', 'pdf-thumb', 'pdf-name', 'pdf-meta']);
+  'secret', 'pdf-att', 'pdf-thumb', 'pdf-name', 'pdf-meta', 'totp',
+  // highlighter (<mark>) and text colour (<span>), see features.js
+  'hl-yellow', 'hl-green', 'hl-blue', 'hl-pink', 'hl-orange', 'tc-red', 'tc-orange', 'tc-green', 'tc-blue', 'tc-purple', 'tc-gray']);
 const ATT_ID_RE = /^a-[0-9a-f]{24}$/;
 
 function cleanNode(node) {
@@ -452,6 +456,8 @@ async function lock() {
   bgQueued.clear(); bgPending = 0; updateOcrBadge();
   selectedImg = null;
   blocks.clear();
+  features.closeAll();
+  state.sel.clear();
   state.key = null;
   state.items.clear();
   state.textCache.clear();
@@ -624,10 +630,142 @@ function filteredNotes() {
       .sort((a, b) => (a.reminderDone ? 1 : 0) - (b.reminderDone ? 1 : 0) || a.remindAt - b.remindAt);
   }
   const inNb = state.currentNb === '__all' ? null : nbSubtree(state.currentNb);
-  return notes().filter(n =>
-    (!inNb || inNb.has(n.notebookId)) && queryMatches(n, terms, searchCtx))
+  return sortNotes(notes().filter(n =>
+    (!inNb || inNb.has(n.notebookId)) && queryMatches(n, terms, searchCtx)))
     .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)); // pinned at the top (the sort is stable)
 }
+
+/* ---------- sort order of the note list (saved in localStorage "sc.sort") ---------- */
+const SORTS = {
+  updated: { label: 'Modificate di recente', fn: (a, b) => b.updatedAt - a.updatedAt },
+  'updated-asc': { label: 'Modificate meno di recente', fn: (a, b) => a.updatedAt - b.updatedAt },
+  created: { label: 'Create di recente', fn: (a, b) => (b.createdAt || b.updatedAt) - (a.createdAt || a.updatedAt) },
+  'created-asc': { label: 'Create meno di recente', fn: (a, b) => (a.createdAt || a.updatedAt) - (b.createdAt || b.updatedAt) },
+  title: { label: 'Titolo A → Z', fn: (a, b) => noteName(a).localeCompare(noteName(b), locale, { sensitivity: 'base', numeric: true }) },
+  'title-desc': { label: 'Titolo Z → A', fn: (a, b) => noteName(b).localeCompare(noteName(a), locale, { sensitivity: 'base', numeric: true }) },
+};
+const noteName = n => n.title || (n.protected ? '' : noteTexts(n).text.slice(0, 60)) || '\uffff';
+function sortPref() { try { const v = localStorage.getItem('sc.sort'); return SORTS[v] ? v : 'updated'; } catch { return 'updated'; } }
+function sortNotes(list) { return list.sort(SORTS[sortPref()].fn); }
+function setSort(v) { try { localStorage.setItem('sc.sort', v); } catch { /* storage not available */ } renderList(); }
+
+$('#btn-sort').addEventListener('click', e => {
+  const r = e.currentTarget.getBoundingClientRect();
+  const cur = sortPref();
+  embeds.showMenu(r.left, r.bottom + 4, [{ title: T('Ordina per') },
+    ...Object.entries(SORTS).map(([k, v]) => ({ label: (k === cur ? '✓ ' : '\u2003') + T(v.label), on: k === cur, fn: () => setSort(k) }))]);
+});
+
+/* ---------- multiple selection in the note list (Ctrl/⌘+click, Shift+click) ---------- */
+state.sel = new Set();
+let selAnchor = null;
+function noteClick(e, id, items) {
+  if (e.ctrlKey || e.metaKey) {
+    if (!state.sel.size && state.currentId && state.currentId !== id && items.some(n => n.id === state.currentId)) state.sel.add(state.currentId);
+    state.sel.has(id) ? state.sel.delete(id) : state.sel.add(id);
+    selAnchor = id;
+    renderList();
+    return;
+  }
+  if (e.shiftKey) {
+    const from = items.findIndex(n => n.id === (selAnchor || state.currentId));
+    const to = items.findIndex(n => n.id === id);
+    if (from >= 0 && to >= 0) {
+      if (!e.ctrlKey) state.sel.clear();
+      for (let i = Math.min(from, to); i <= Math.max(from, to); i++) state.sel.add(items[i].id);
+      getSelection().removeAllRanges();
+      renderList();
+      return;
+    }
+  }
+  if (state.sel.size) { state.sel.clear(); }
+  selAnchor = id;
+  openNote(id);
+}
+function clearSelection() { if (state.sel.size) { state.sel.clear(); renderList(); } }
+
+function renderBulkBar(items) {
+  const bar = $('#bulk-bar');
+  // keep only the notes that are still visible
+  const visible = new Set(items.map(n => n.id));
+  for (const id of [...state.sel]) if (!visible.has(id)) state.sel.delete(id);
+  bar.hidden = !state.sel.size;
+  if (!state.sel.size) return;
+  const ids = [...state.sel];
+  const inTrash = state.currentNb === '__trash';
+  const b = (ico, label, fn, cls = '') => el('button', { type: 'button', class: 'soft small ' + cls, title: label, onclick: fn }, icon(ico, 15), el('span', {}, label));
+  bar.replaceChildren(
+    el('span', { class: 'bulk-count' }, Tp(ids.length, '{0} selezionata', '{0} selezionate')),
+    el('button', { type: 'button', class: 'linkish', onclick: () => { items.forEach(n => state.sel.add(n.id)); renderList(); } }, T('Tutte')),
+    el('span', { class: 'bulk-sp' }),
+    ...(inTrash ? [
+      b('restore', T('Ripristina'), async () => { for (const id of ids) await restoreNote(id, false); state.sel.clear(); renderList(); }),
+      b('trash', T('Elimina'), async () => {
+        if (!confirm(Tp(ids.length, 'Eliminare definitivamente la nota selezionata?', 'Eliminare definitivamente le {0} note selezionate?'))) return;
+        for (const id of ids) await purgeNote(id, false);
+        state.sel.clear(); renderList();
+      }, 'danger'),
+    ] : [
+      b('folder-input', T('Sposta'), e => bulkMoveMenu(e.currentTarget, ids)),
+      b('tag', T('Tag'), () => bulkTag(ids)),
+      b('pin', T('Fissa'), () => bulkPin(ids)),
+      b('trash', T('Cestino'), () => bulkTrash(ids), 'danger'),
+    ]),
+    el('button', { type: 'button', class: 'icon mini', title: T('Annulla la selezione (Esc)'), onclick: clearSelection }, icon('x', 15)),
+  );
+}
+function bulkMoveMenu(anchor, ids) {
+  const r = anchor.getBoundingClientRect();
+  embeds.showMenu(r.left, r.bottom + 4, [
+    { title: T('Sposta in') },
+    { label: T('— Nessun quaderno —'), fn: () => bulkMove(ids, null) },
+    ...nbFlat().map(({ nb, depth }) => ({ label: '\u00a0\u00a0'.repeat(depth) + nb.name + (nb.protected ? ' 🔒' : ''), fn: () => bulkMove(ids, nb.id) })),
+  ]);
+}
+async function bulkMove(ids, nbId) {
+  let ok = 0;
+  for (const id of ids) { try { await moveNote(id, nbId, { quiet: true, force: true }); ok++; } catch (ex) { toast(ex.message, 4500); break; } }
+  state.sel.clear(); renderAll();
+  if (ok) toast(Tp(ok, '{0} nota spostata in “{1}”', '{0} note spostate in “{1}”', nbId ? nbPath(nbId) : T('Nessun quaderno')));
+}
+function bulkTag(ids) {
+  embeds.openDialog({
+    title: T('Tag delle note selezionate'),
+    help: T('Separa più tag con una virgola. Scegli se aggiungerli o toglierli.'),
+    fields: [{ name: 'tags', label: T('Tag'), placeholder: allTags().slice(0, 3).map(t => t.name).join(', ') }],
+    buttons: [
+      { label: T('Togli'), cls: 'secondary danger', fn: async i => {
+        const rm = new Set(i.tags.value.split(',').map(cleanTag).filter(Boolean).map(fold));
+        for (const id of ids) await updateTags(id, tags => tags.filter(t => !rm.has(fold(t))));
+      } },
+      { label: T('Aggiungi'), cls: 'primary', fn: async i => {
+        const add = i.tags.value.split(',').map(cleanTag).filter(Boolean);
+        if (!add.length) throw new Error(T('Scrivi almeno un tag'));
+        for (const id of ids) await updateTags(id, tags => [...tags, ...add]);
+        toast(Tp(ids.length, 'Tag aggiornati su {0} nota', 'Tag aggiornati su {0} note'));
+      } },
+    ],
+  });
+}
+async function bulkPin(ids) {
+  const pin = ids.some(id => !state.items.get(id)?.pinned);
+  if (state.currentId && ids.includes(state.currentId)) await flushSave();
+  for (const id of ids) { const n = state.items.get(id); if (n && !!n.pinned !== pin) await saveItem({ ...n, pinned: pin }); }
+  if (ids.includes(state.currentId)) $('#btn-pin').classList.toggle('on', pin);
+  renderList();
+}
+async function bulkTrash(ids) {
+  if (ids.includes(state.currentId)) await flushSave();
+  const now = Date.now();
+  for (const id of ids) { const n = state.items.get(id); if (n && !n.trashedAt) { forgetNoteKey(id); await saveItem({ ...n, trashedAt: now }); } }
+  if (ids.includes(state.currentId)) closeEditor();
+  state.sel.clear(); renderSidebar(); renderList();
+  toast(Tp(ids.length, '{0} nota spostata nel cestino', '{0} note spostate nel cestino'), 6000,
+    { label: T('Annulla'), fn: async () => { for (const id of ids) await restoreNote(id, false); } });
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && state.sel.size && !document.querySelector('dialog[open]')) clearSelection();
+});
 
 /** Lock state of the notes shown at the previous render (to animate the changes). */
 let ringState = new Map();
@@ -640,6 +778,10 @@ function renderList() {
   $('#btn-save-search').hidden = !state.query.trim() || inTrash;
   $('#btn-save-search').classList.toggle('on', !!activeSearchId());
   list.replaceChildren();
+  renderBulkBar(items);
+  $('#sort-label').textContent = T(SORTS[sortPref()].label);
+  $('#btn-sort').hidden = state.currentNb === '__trash' || state.currentNb === '__reminders';
+  $('#list-count').textContent = items.length ? Tp(items.length, '{0} nota', '{0} note') : '';
   if (!items.length) {
     list.append(el('div', { class: 'list-empty' },
       inTrash ? T('Il cestino è vuoto') : state.currentNb === '__reminders' ? T('Nessun promemoria. Aprine uno con ⏰ in una nota.')
@@ -677,8 +819,8 @@ function renderList() {
       meta.push(fmtDate(n.updatedAt));
       if (n.remindAt) {
         const due = n.remindAt <= Date.now() && !n.reminderDone;
-        meta.push(el('span', { class: 'rem' + (n.reminderDone ? ' done' : due ? ' due' : ''), title: T('Promemoria') },
-          fmtDate(n.remindAt)));
+        meta.push(el('span', { class: 'rem' + (n.reminderDone ? ' done' : due ? ' due' : ''), title: n.remindRepeat ? T('Promemoria ricorrente') : T('Promemoria') },
+          fmtDate(n.remindAt) + (n.remindRepeat ? ' ↻' : '')));
       }
       if (hasConflict(n)) meta.push(el('span', { class: 'conf-mini', title: T('Conflitto di sincronizzazione da risolvere') }, noEmoji(T('⚠ conflitto'))));
       const c = checklistStats(readableHtml(n));
@@ -687,8 +829,8 @@ function renderList() {
     }
     const metaEl = el('div', { class: 'd' });
     meta.forEach((m, i) => { if (i) metaEl.append(' '); metaEl.append(m); });
-    list.append(el('div', { class: 'note-item' + (n.id === state.currentId ? ' active' : '') + (n.pinned && !inTrash ? ' pinned' : '') + (hasConflict(n) ? ' conflict' : ''),
-      'data-id': n.id, draggable: inTrash ? 'false' : 'true', onclick: () => openNote(n.id) },
+    list.append(el('div', { class: 'note-item' + (n.id === state.currentId ? ' active' : '') + (n.pinned && !inTrash ? ' pinned' : '') + (hasConflict(n) ? ' conflict' : '') + (state.sel.has(n.id) ? ' selected' : ''),
+      'data-id': n.id, draggable: inTrash ? 'false' : 'true', onclick: e => noteClick(e, n.id, items) },
       el('button', {
         class: 'del', title: inTrash ? T('Elimina definitivamente') : T('Sposta nel cestino'),
         onclick: e => { e.stopPropagation(); inTrash ? purgeNote(n.id) : deleteNote(n.id); },
@@ -827,7 +969,17 @@ async function moveNote(id, nbId, { quiet = false, force = false } = {}) {
 document.addEventListener('dragstart', e => {
   const noteEl = e.target.closest?.('.note-item[data-id]');
   const nbEl = e.target.closest?.('.nb-item[data-nb-id]');
-  if (noteEl) e.dataTransfer.setData('text/x-sc-note', noteEl.dataset.id);
+  if (noteEl) {
+    // dragging one of the selected notes moves the whole selection
+    const ids = state.sel.has(noteEl.dataset.id) ? [...state.sel] : [noteEl.dataset.id];
+    e.dataTransfer.setData('text/x-sc-note', ids.join(','));
+    if (ids.length > 1) {
+      const ghost = el('div', { class: 'drag-ghost' }, Tp(ids.length, '{0} nota', '{0} note'));
+      document.body.append(ghost);
+      e.dataTransfer.setDragImage(ghost, 10, 10);
+      setTimeout(() => ghost.remove(), 0);
+    }
+  }
   else if (nbEl) e.dataTransfer.setData('text/x-sc-nb', nbEl.dataset.nbId);
   else return;
   e.dataTransfer.effectAllowed = 'move';
@@ -851,7 +1003,8 @@ document.addEventListener('drop', async e => {
   if (!noteId && !nbId) return;
   e.preventDefault();
   const target = t.dataset.nbId || null;
-  if (noteId) await moveNote(noteId, target);
+  if (noteId.includes(',')) await bulkMove(noteId.split(','), target);
+  else if (noteId) await moveNote(noteId, target);
   else if (nbId && nbId !== target) {
     if (target && nbSubtree(nbId).has(target)) { toast(T('Non puoi spostare un quaderno dentro un suo sottoquaderno')); return; }
     const nb = state.items.get(nbId);
@@ -923,6 +1076,7 @@ async function openNoteInner(id) {
   if (missing.length) indexImages(id, missing);
   $('#editor-foot').textContent = T("Modificata {0} · cifrata AES-256-GCM", fmtDate(n.updatedAt)) + (n.protected ? T(' · 🔑 doppia cifratura') : '');
   renderList();
+  features.noteOpened();
 }
 
 /** Note in the trash: read-only, with the Restore / Delete permanently buttons. */
@@ -982,6 +1136,7 @@ function closeEditor() {
   $('#editor-wrap').hidden = true;
   $('#editor-empty').hidden = false;
   $('#screen-app').classList.remove('show-editor');
+  features.noteClosed();
 }
 
 /** Create a note (blank or from a template). open=false: create it without opening it (e.g. from [[…]] links). */
@@ -2229,8 +2384,10 @@ function renderNoteBanners(n) {
   if (n.remindAt && !n.trashedAt) {
     const due = n.remindAt <= Date.now() && !n.reminderDone;
     box.append(el('div', { class: 'banner ' + (n.reminderDone ? 'done' : due ? 'due' : 'info') },
-      icon('alarm', 16), el('span', {}, noEmoji(n.reminderDone ? T('✅ Promemoria fatto: ') : due ? T('⏰ Promemoria scaduto: ') : T('⏰ Promemoria: ')) + fmtDate(n.remindAt)),
-      el('button', { class: 'small', onclick: () => setReminder(n.id, n.remindAt, !n.reminderDone) }, n.reminderDone ? T('Riapri') : T('✓ Fatto')),
+      icon('alarm', 16), el('span', {}, noEmoji(n.reminderDone ? T('✅ Promemoria fatto: ') : due ? T('⏰ Promemoria scaduto: ') : T('⏰ Promemoria: ')) + fmtDate(n.remindAt) + (n.remindRepeat ? ' · ↻ ' + T(REPEATS[n.remindRepeat]).toLowerCase() : '')),
+      el('button', { class: 'small', onclick: () => (n.remindRepeat && !n.reminderDone
+        ? setReminder(n.id, nextOccurrence(n.remindAt, n.remindRepeat)) // recurring: "done" moves it to the next date
+        : setReminder(n.id, n.remindAt, !n.reminderDone)) }, n.reminderDone ? T('Riapri') : T('✓ Fatto')),
       el('button', { class: 'small', onclick: openReminder }, T('Modifica'))));
   }
 }
@@ -2291,12 +2448,13 @@ async function openConflict(origId) {
  * With the vault locked the notification doesn't show the title: reminder times are the only
  * information kept outside the encryption (in localStorage, without titles).
  * ==================================================================================== */
-async function setReminder(id, at, done = false) {
+async function setReminder(id, at, done = false, repeat = undefined) {
   if (id === state.currentId) await flushSave();
   const n = state.items.get(id);
   if (!n) return;
-  const { remindAt: _r, reminderDone: _d, ...rest } = n;
-  const saved = await saveItem(at ? { ...rest, remindAt: at, ...(done ? { reminderDone: true } : {}) } : rest);
+  const { remindAt: _r, reminderDone: _d, remindRepeat: oldRepeat, ...rest } = n;
+  const rep = repeat === undefined ? oldRepeat : repeat; // undefined = keep the current repetition
+  const saved = await saveItem(at ? { ...rest, remindAt: at, ...(rep ? { remindRepeat: rep } : {}), ...(done ? { reminderDone: true } : {}) } : rest);
   if (at && !done) unmarkNotified(id);
   if (id === state.currentId) { renderNoteBanners(saved); $('#btn-remind').classList.toggle('on', !!saved.remindAt && !saved.reminderDone); }
   renderSidebar(); renderList(); saveReminderSchedule();
@@ -2311,13 +2469,30 @@ function quickTime(kind) {
   if (kind === 'tomorrow') { d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return d.getTime(); }
   d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); d.setHours(9, 0, 0, 0); return d.getTime(); // Monday
 }
+/** Repetitions of a reminder: the next date after a notification. */
+const REPEATS = { '': 'Mai', day: 'Ogni giorno', weekday: 'Nei giorni feriali (lun-ven)', week: 'Ogni settimana', month: 'Ogni mese', year: 'Ogni anno' };
+function nextOccurrence(at, rep, after = Date.now()) {
+  const d = new Date(at);
+  const step = () => {
+    if (rep === 'day') d.setDate(d.getDate() + 1);
+    else if (rep === 'weekday') { do d.setDate(d.getDate() + 1); while (d.getDay() === 0 || d.getDay() === 6); }
+    else if (rep === 'week') d.setDate(d.getDate() + 7);
+    else if (rep === 'month') { const day = new Date(at).getDate(); d.setDate(1); d.setMonth(d.getMonth() + 1); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+    else if (rep === 'year') d.setFullYear(d.getFullYear() + 1);
+  };
+  let guard = 0;
+  do step(); while (d.getTime() <= after && ++guard < 5000);
+  return d.getTime();
+}
 function openReminder() {
   const n = state.items.get(state.currentId);
   if (!n) return;
+  const repLabels = Object.values(REPEATS).map(l => T(l));
   const inputs = embeds.openDialog({
     title: T('⏰ Promemoria'),
     help: T('All\'ora indicata arriva una notifica (con SecretClip aperto, anche ridotto a icona o bloccato).'),
-    fields: [{ name: 'at', label: T('Data e ora'), type: 'datetime-local', value: toLocalInput(n.remindAt || quickTime('tomorrow')) }],
+    fields: [{ name: 'at', label: T('Data e ora'), type: 'datetime-local', value: toLocalInput(n.remindAt || quickTime('tomorrow')) },
+      { name: 'repeat', label: T('Ripeti'), type: 'select', options: repLabels, value: T(REPEATS[n.remindRepeat || '']) }],
     buttons: [
       { label: T('+1 ora'), fn: () => { inputs.at.value = toLocalInput(quickTime('hour')); return false; } },
       { label: T('Stasera 18:00'), fn: () => { inputs.at.value = toLocalInput(quickTime('evening')); return false; } },
@@ -2327,9 +2502,10 @@ function openReminder() {
       { label: T('Salva'), cls: 'primary', fn: async i => {
         const at = new Date(i.at.value).getTime();
         if (!Number.isFinite(at)) throw new Error(T('Data non valida'));
+        const repeat = Object.keys(REPEATS)[repLabels.indexOf(i.repeat.value)] || '';
         await askNotificationPermission();
-        await setReminder(n.id, at);
-        toast(T('⏰ Promemoria impostato per ') + fmtDate(at));
+        await setReminder(n.id, at, false, repeat);
+        toast(T('⏰ Promemoria impostato per ') + fmtDate(at) + (repeat ? ' · ' + T(REPEATS[repeat]).toLowerCase() : ''));
       } },
     ],
   });
@@ -2372,7 +2548,8 @@ function checkReminders() {
       const title = '⏰ ' + (n.title || noteTexts(n).text.slice(0, 60) || T('Promemoria'));
       notify(title, n.protected ? T('Nota protetta') : noteTexts(n).text.slice(0, 120) || 'SecretClip', n.id);
       toast(title, 8000, { label: T('Apri'), fn: () => openNote(n.id) });
-      if (n.id === state.currentId) renderNoteBanners(n);
+      if (n.remindRepeat) setReminder(n.id, nextOccurrence(n.remindAt, n.remindRepeat)); // recurring: move on to the next date
+      else if (n.id === state.currentId) renderNoteBanners(n);
       renderList();
     }
   } else {
@@ -2398,6 +2575,15 @@ document.querySelector('[data-nb="__reminders"]').addEventListener('click', () =
 const embeds = initEmbeds(editor, {
   onChange: () => scheduleSave(), toast, copy: t => secureClip.copyText(t), snapshot: () => blocks.snapshot(),
 });
+const features = initFeatures({
+  editor, onChange: () => scheduleSave(), snapshot: () => blocks.snapshot(), undo: () => blocks.undo(), toast,
+  currentNote: () => state.items.get(state.currentId), unlocked: () => !!state.key,
+  showMenu: (x, y, items) => embeds.showMenu(x, y, items),
+  notebookName: n => (n.notebookId && state.items.get(n.notebookId) ? nbPath(n.notebookId) : ''), fmtDate,
+  moreItems: () => moreNoteItems(),
+});
+/** Extra entries of the note's "⋯" menu (filled by the vault features). */
+let moreNoteItems = () => [];
 $('#btn-insert').addEventListener('click', () => {
   const r = $('#btn-insert').getBoundingClientRect();
   embeds.showMenu(r.left, r.bottom + 4, [
@@ -2776,6 +2962,7 @@ if (drive.isDesktop) {
 document.documentElement.lang = lang;
 applyIcons(document);
 translateDom(document.body);
+initPanes($('#screen-app'));
 $('#theme-select').value = themePref();
 $('#theme-select').addEventListener('change', e => {
   try { localStorage.setItem('sc.theme', e.target.value); } catch { /* storage not available */ }

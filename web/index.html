@@ -101,6 +101,11 @@
         <span>Le note eliminate restano qui 30 giorni, poi vengono cancellate.</span>
         <button id="btn-empty-trash" class="small danger">Svuota cestino</button>
       </div>
+      <div class="list-sub">
+        <button type="button" id="btn-sort" class="linkish sort-btn" title="Ordina le note"><i data-icon="arrow-up-down" data-size="14"></i><span id="sort-label">Modificate di recente</span></button>
+        <span id="list-count" class="list-count"></span>
+      </div>
+      <div id="bulk-bar" class="bulk-bar" hidden></div>
       <div id="note-list" class="note-list"></div>
     </div>
 
@@ -116,6 +121,8 @@
           <button id="btn-history" class="icon" title="Cronologia delle versioni"><i data-icon="history"></i></button>
           <button id="btn-notekey" class="icon" title="Proteggi questa nota con una password propria"><i data-icon="key"></i></button>
           <button id="btn-delete" class="icon danger" title="Elimina nota"><i data-icon="trash"></i></button>
+          <button id="btn-focus" class="icon wide-only" title="Modalità concentrazione (Ctrl+Shift+F)"><i data-icon="maximize"></i></button>
+          <button id="btn-more" class="icon" title="Altre azioni sulla nota"><i data-icon="more"></i></button>
         </div>
         <div class="tag-bar" id="tag-bar">
           <span id="tag-chips"></span>
@@ -133,6 +140,7 @@
           <button data-cmd="italic" title="Corsivo"><i data-icon="italic"></i></button>
           <button data-cmd="underline" title="Sottolineato"><i data-icon="underline"></i></button>
           <button data-cmd="strikeThrough" title="Barrato"><i data-icon="strike"></i></button>
+          <button id="btn-color" title="Evidenziatore e colore del testo (Ctrl+Shift+H: giallo)"><i data-icon="highlighter"></i></button>
           <span class="tsep"></span>
           <button data-block="H1" title="Titolo 1"><i data-icon="h1"></i></button>
           <button data-block="H2" title="Titolo 2"><i data-icon="h2"></i></button>
@@ -154,8 +162,31 @@
           <input type="file" id="file-ocr" accept="image/*" multiple hidden>
           <input type="file" id="file-pdf" accept="application/pdf,.pdf" multiple hidden>
         </div>
+        <div id="find-bar" class="find-bar" hidden>
+          <div class="find-row">
+            <button type="button" id="find-toggle-replace" class="icon mini" title="Mostra/nascondi sostituisci"><i data-icon="chevron-right" data-size="15"></i></button>
+            <input id="find-input" placeholder="Cerca nella nota" autocomplete="off" spellcheck="false">
+            <button type="button" id="find-case" class="icon mini tog" title="Maiuscole/minuscole">Aa</button>
+            <button type="button" id="find-word" class="icon mini tog" title="Parola intera">ab|</button>
+            <span id="find-count" class="find-count"></span>
+            <button type="button" id="find-prev" class="icon mini" title="Precedente (Shift+Invio)"><i data-icon="chevron-down" data-size="15" class="flip"></i></button>
+            <button type="button" id="find-next" class="icon mini" title="Successivo (Invio)"><i data-icon="chevron-down" data-size="15"></i></button>
+            <button type="button" id="find-close" class="icon mini" title="Chiudi (Esc)"><i data-icon="x" data-size="15"></i></button>
+          </div>
+          <div class="find-row replace-row">
+            <span class="find-sp"></span>
+            <input id="replace-input" placeholder="Sostituisci con" autocomplete="off" spellcheck="false">
+            <button type="button" id="replace-one" class="small secondary" title="Sostituisci (Invio)">Sostituisci</button>
+            <button type="button" id="replace-all" class="small secondary" title="Sostituisci tutto (Ctrl+Alt+Invio)">Tutto</button>
+          </div>
+        </div>
         <div id="editor-area" class="editor-area">
           <div id="editor" class="editor" contenteditable="true" spellcheck="true"></div>
+          <aside id="outline" class="outline" hidden>
+            <div class="outline-head"><i data-icon="list-tree" data-size="15"></i><span>Indice</span>
+              <button type="button" id="outline-close" class="icon mini" title="Chiudi l'indice"><i data-icon="x" data-size="14"></i></button></div>
+            <div class="outline-list"></div>
+        </aside>
         </div>
         <div id="note-locked" class="note-locked" hidden>
           <div class="lock-card">
@@ -173,6 +204,10 @@
         <div class="editor-foot" id="editor-foot"></div>
       </div>
     </main>
+
+    <!-- Column resize handles (positioned in the gaps between the panels) -->
+    <div class="pane-resizer" data-pane="side" role="separator" aria-orientation="vertical" tabindex="0" title="Trascina per ridimensionare (doppio clic: larghezza iniziale)"></div>
+    <div class="pane-resizer" data-pane="list" role="separator" aria-orientation="vertical" tabindex="0" title="Trascina per ridimensionare (doppio clic: larghezza iniziale)"></div>
   </section>
 
   <!-- Settings -->
@@ -305,6 +340,28 @@
   </dialog>
 
   <div id="toast" class="toast" hidden></div>
+
+  <!-- Highlighter / text colour popover -->
+  <div id="color-pop" class="ctx-menu color-pop" hidden></div>
+
+  <!-- Full-screen image viewer -->
+  <div id="lightbox" class="lightbox" hidden tabindex="-1">
+    <img id="lightbox-img" alt="" draggable="false">
+    <div class="lb-bar">
+      <button type="button" id="lb-prev" class="lb-nav" title="Immagine precedente (←)"><i data-icon="back" data-size="18"></i></button>
+      <span id="lb-count"></span>
+      <button type="button" id="lb-next" class="lb-nav" title="Immagine successiva (→)"><i data-icon="arrow-right" data-size="18"></i></button>
+      <span class="lb-sep"></span>
+      <button type="button" id="lb-out" title="Riduci (−)"><i data-icon="zoom-out" data-size="18"></i></button>
+      <span id="lb-zoom">100%</span>
+      <button type="button" id="lb-in" title="Ingrandisci (+)"><i data-icon="zoom-in" data-size="18"></i></button>
+      <button type="button" id="lb-fit" title="Adatta (0)"><i data-icon="maximize" data-size="18"></i></button>
+      <button type="button" id="lb-close" title="Chiudi (Esc)"><i data-icon="x" data-size="18"></i></button>
+    </div>
+  </div>
+
+  <!-- Content printed with "Print / save as PDF" (only visible while printing) -->
+  <div id="print-area" class="print-area"></div>
 
   <script type="module" src="js/app.js"></script>
 </body>

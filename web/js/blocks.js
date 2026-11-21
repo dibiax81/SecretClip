@@ -333,6 +333,7 @@ export function initBlocks(editor, area, onChange, notify = () => {}, onAction =
     clear: () => { clear(); hoverBlock = null; },
     layout: scheduleLayout,
     resetUndo: () => { undoStack = []; },
+    undo,
     snapshot,                                  // to make other changes undoable (Ctrl+Z)
     selected: () => ordered(selected),
     select: list => select(list),
