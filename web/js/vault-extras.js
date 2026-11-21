@@ -390,7 +390,7 @@ export function initVaultExtras(ctx) {
   /* ---------- share a note as an encrypted file (.scnote) ---------- */
   const SHARE_ITER = 600_000;
   async function exportShared(n, html) {
-    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const doc = new DOMParser().parseFromString(await ctx.inlineAttImages(html), 'text/html');
     const attachments = [];
     for (const blk of [...doc.querySelectorAll('.pdf-att[data-att]')]) {
       const id = blk.getAttribute('data-att');

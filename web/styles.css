@@ -913,3 +913,4 @@ button.icon.on { color: var(--accent); background: var(--accent-soft); }
 .pwcheck-lab { color: var(--fg-2); margin-right: 4px; }
 .pwcheck-sum { font-size: 13px; color: var(--muted); margin: 0 0 4px; }
 .pwcheck button.linkish { font-size: 13px; color: var(--accent); }
+.editor img.img-missing { min-height: 90px; min-width: 200px; background: var(--panel-2); border: 1px dashed var(--line-2); color: var(--muted); font-size: 12.5px; padding: 8px; }

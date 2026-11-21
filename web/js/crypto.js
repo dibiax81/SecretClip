@@ -1,7 +1,9 @@
 // SecretClip — crypto module (Web Crypto API, no dependencies)
 //
 // Model:
-//   password --PBKDF2-SHA256 (600k iter, 16B salt)--> KEK (AES-KW 256)
+//   password --Argon2id (64 MiB, 3 passes, 16B salt)--> KEK (AES-KW 256)
+//     (vaults created before 0.3 use PBKDF2-SHA256 600k: "Settings → Security" moves them to Argon2id,
+//      re-wrapping only the master key)
 //   master key (AES-GCM 256, random) encrypted ("wrapped") with the KEK
 //   each item (note/notebook) = AES-GCM(master, random 12B iv, AAD = item id)
 // Changing the password re-encrypts only the master key, not all the notes.
@@ -39,7 +41,30 @@ export function randomId() {
   return [...randomBytes(12)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function deriveKEK(password, salt, iterations) {
+/* ---------- Argon2id (hash-wasm, WebAssembly, loaded only when needed) ---------- */
+export const ARGON2 = { m: 65536, t: 3, p: 1 }; // KiB of memory, passes, lanes (OWASP: ≥ 19 MiB / 2 passes)
+let argonP;
+function loadArgon2() {
+  return (argonP ||= new Promise((res, rej) => {
+    if (globalThis.hashwasm?.argon2id) return res(globalThis.hashwasm);
+    if (typeof document === 'undefined') return rej(new Error('Argon2id not available'));
+    const s = Object.assign(document.createElement('script'), { src: 'vendor/hash-wasm/argon2.umd.min.js' });
+    s.onload = () => res(globalThis.hashwasm);
+    s.onerror = () => { argonP = null; rej(new Error(T('Argon2id non disponibile'))); };
+    document.head.append(s);
+  }));
+}
+async function argon2Raw(password, salt, { m, t, p }) {
+  const { argon2id } = await loadArgon2();
+  return argon2id({ password, salt, parallelism: p, iterations: t, memorySize: m, hashLength: 32, outputType: 'binary' });
+}
+
+/** Key-encryption key from the password, with the derivation stored in the metadata. */
+async function deriveKEK(password, salt, iterations, kdf = null) {
+  if (kdf?.name === 'argon2id') {
+    const raw = await argon2Raw(password, salt, kdf);
+    return subtle.importKey('raw', raw, { name: 'AES-KW' }, false, ['wrapKey', 'unwrapKey']);
+  }
   const base = await subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
   return subtle.deriveKey(
     { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
@@ -50,15 +75,17 @@ async function deriveKEK(password, salt, iterations) {
   );
 }
 
-async function wrapMaster(master, password) {
+async function wrapMaster(master, password, useArgon = true) {
   const salt = randomBytes(16);
-  const kek = await deriveKEK(password, salt, PBKDF2_ITERATIONS);
+  const kdf = useArgon ? { name: 'argon2id', ...ARGON2 } : null;
+  const kek = await deriveKEK(password, salt, PBKDF2_ITERATIONS, kdf);
   const wrapped = await subtle.wrapKey('raw', master, kek, 'AES-KW');
-  return { salt: toB64(salt), iterations: PBKDF2_ITERATIONS, wrappedKey: toB64(wrapped) };
+  // kdf: null removes an older Argon2id setting when the vault is moved back to PBKDF2 (never done today)
+  return { salt: toB64(salt), iterations: PBKDF2_ITERATIONS, wrappedKey: toB64(wrapped), kdf };
 }
 
 async function unwrapMaster(meta, password, extractable = false) {
-  const kek = await deriveKEK(password, fromB64(meta.salt), meta.iterations);
+  const kek = await deriveKEK(password, fromB64(meta.salt), meta.iterations, meta.kdf);
   try {
     return await subtle.unwrapKey(
       'raw', fromB64(meta.wrappedKey), kek, 'AES-KW',
@@ -81,12 +108,17 @@ export function unlockVault(meta, password) {
   return unwrapMaster(meta, password, false);
 }
 
-/** Change password: same master key, new salt and new KEK. */
+/** Change password: same master key, new salt and new KEK (always Argon2id). */
 export async function changePassword(meta, oldPassword, newPassword) {
   const master = await unwrapMaster(meta, oldPassword, true);
   const wrap = await wrapMaster(master, newPassword);
   return { ...meta, ...wrap, updatedAt: Date.now() };
 }
+
+/** Name of the password derivation of a vault (for the settings). */
+export const kdfName = meta => (meta?.kdf?.name === 'argon2id' ? `Argon2id (${Math.round(meta.kdf.m / 1024)} MiB, ${meta.kdf.t})` : `PBKDF2-SHA256 (${(meta?.iterations || 0).toLocaleString()})`);
+/** Move a PBKDF2 vault to Argon2id: same password and master key, only the wrapping changes. */
+export const upgradeKdf = (meta, password) => changePassword(meta, password, password);
 
 /** Encrypt a JSON object binding it to its id (AAD) to prevent record swapping. */
 export async function encryptJSON(key, id, obj) {

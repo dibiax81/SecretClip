@@ -18,7 +18,21 @@ export async function fetchRemoteVault() {
   return f ? drive.download(f.id) : null;
 }
 
-export async function sync() {
+/** Download an attachment piece left as a "stub" by a sync with lazyAttachments (see below). */
+export async function fetchStub(rec) {
+  const remote = await drive.download(rec.remote);
+  const fresh = { ...strip(remote), dirty: false };
+  const cur = await db.getItem(rec.id);
+  if (!cur || cur.stub) await db.putItem(fresh);
+  return cur && !cur.stub ? cur : fresh;
+}
+
+/**
+ * lazyAttachments: the encrypted pieces of attachments (c-…) not present on this device are recorded as
+ * "stubs" { id, updatedAt, remote, stub: true } and downloaded only when an image or PDF is opened.
+ * Without it, stubs left by earlier syncs are downloaded now.
+ */
+export async function sync({ lazyAttachments = false } = {}) {
   const meta = await db.getMeta('vault');
   if (!meta) throw new Error(T('Nessun archivio locale'));
   const files = await drive.listFiles();
@@ -52,6 +66,15 @@ export async function sync() {
     const f = byName.get(itemName(rec.id));
     const rUpd = f ? Number(f.appProperties?.updatedAt || 0) : -1;
 
+    if (rec.stub) {
+      if (!f) continue;
+      if (!lazyAttachments || rUpd > rec.updatedAt) {
+        const remote = await drive.download(f.id);
+        const cur = await db.getItem(rec.id);
+        if (cur?.stub) { await db.putItem({ ...strip(remote), dirty: false }); stats.down++; }
+      }
+      continue;
+    }
     if (rec.dirty) {
       if (!f || rec.updatedAt >= rUpd) {
         await drive.upload(itemName(rec.id), strip(rec), { updatedAt: String(rec.updatedAt) }, f?.id);
@@ -78,6 +101,10 @@ export async function sync() {
     if (!f.name.startsWith('item-')) continue;
     const id = f.name.slice(5, -5);
     if (localIds.has(id)) continue;
+    if (lazyAttachments && id.startsWith('c-')) {
+      await db.putItem({ id, updatedAt: Number(f.appProperties?.updatedAt || 0), remote: f.id, stub: true, deleted: false, dirty: false });
+      continue;
+    }
     const remote = await drive.download(f.id);
     if (remote.id !== id) continue; // odd file: ignored
     await db.putItem({ ...strip(remote), dirty: false });

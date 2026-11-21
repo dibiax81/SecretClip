@@ -4,7 +4,7 @@ import * as db from './db.js';
 import * as drive from './drive.js';
 import * as onedrive from './onedrive.js';
 import * as cloud from './cloud.js';
-import { sync, fetchRemoteVault } from './sync.js';
+import { sync, fetchRemoteVault, fetchStub } from './sync.js';
 import { recognize, terminate as ocrTerminate } from './ocr.js';
 import { initBlocks } from './blocks.js';
 import { linkify, initLinkMenu } from './links.js';
@@ -22,6 +22,7 @@ import { t as T, tp as Tp, lang, locale, langPref, setLang, translateDom } from 
 import { initPanes } from './panes.js';
 import { initFeatures } from './features.js';
 import { initVaultExtras } from './vault-extras.js';
+import { mergeHtml, pick3 } from './merge.js';
 
 /* ---------- theme (light / dark / automatic) and platform ---------- */
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -104,6 +105,9 @@ const settings = {
   /** seconds in the background before locking: -1 = never, 0 = immediately */
   get lockHide() { const v = localStorage.getItem('sc.lockHide'); return v == null ? 60 : Number(v); },
   set lockHide(v) { localStorage.setItem('sc.lockHide', String(v)); },
+  /** attachment pieces (images, PDFs) downloaded only when opened: lighter sync, but they need a connection */
+  get lazyAtt() { return localStorage.getItem('sc.lazyAtt') !== '0'; },
+  set lazyAtt(v) { localStorage.setItem('sc.lazyAtt', v ? '1' : '0'); },
   get quickKey() { const v = localStorage.getItem('sc.quickKey'); return v == null ? 'CommandOrControl+Alt+N' : v; },
   set quickKey(v) { localStorage.setItem('sc.quickKey', v.trim()); },
 };
@@ -183,7 +187,7 @@ function cleanNode(node) {
       else if (n === 'data-tex' && (tag === 'SPAN' || tag === 'DIV')) keep = v.length <= 5000;
       else if (n === 'data-src' && tag === 'DIV') keep = v.length <= 20000;
       else if (n === 'data-secret' && tag === 'SPAN') keep = v.length <= 200000 && /^[A-Za-z0-9+/=]+$/.test(v);
-      else if (n === 'data-att' && tag === 'DIV') keep = ATT_ID_RE.test(v);
+      else if (n === 'data-att' && (tag === 'DIV' || tag === 'IMG')) keep = ATT_ID_RE.test(v);
       else if (n === 'data-totp' && tag === 'DIV') keep = v.length <= 2000 && (/^otpauth:\/\/totp\//i.test(v) || /^[A-Z2-7=\s]+$/i.test(v));
       else if (n === 'data-label' && tag === 'DIV') keep = v.length <= 120;
       else if ((n === 'data-name' || n === 'data-size' || n === 'data-pages') && tag === 'DIV') keep = v.length <= 300;
@@ -265,7 +269,12 @@ async function saveRaw(id, payload) {
   scheduleSync();
 }
 async function loadRaw(id) {
-  const rec = await db.getItem(id);
+  let rec = await db.getItem(id);
+  if (rec?.stub) {
+    // attachment piece not downloaded yet ("download when needed"): fetch it from the cloud now
+    if (!cloud.isConnected()) throw new Error(T('Allegato non ancora scaricato: collegati a {0} e riprova', cloud.label()));
+    rec = await fetchStub(rec);
+  }
   if (!rec || rec.deleted) return null;
   return C.decryptJSON(state.key, id, rec);
 }
@@ -461,6 +470,8 @@ async function lock() {
   blocks.clear();
   features.closeAll();
   state.sel.clear();
+  for (const u of state.imgUrls.values()) URL.revokeObjectURL(u);
+  state.imgUrls.clear();
   state.key = null;
   state.items.clear();
   state.textCache.clear();
@@ -1069,6 +1080,8 @@ async function openNoteInner(id) {
   }
   if (state.currentId !== id) return;
   $('#editor').innerHTML = sanitize(html) || '<p><br></p>';
+  await showAttImages();
+  if (state.currentId !== id) return;
   blocks.normalize();
   embeds.render();                   // formulas, diagrams, highlighted code, PDFs
   vault.render();                    // 2FA codes
@@ -1425,8 +1438,12 @@ async function saveCurrent() {
   if (!n || !state.key) return;
   if (!isOpenable(n) || n.trashedAt) return; // locked or in the trash: nothing to save
   const title = $('#note-title').value;
-  const html = editorHTML();
   let notebookId = $('#note-nb').value || null;
+  try {
+    if (noteIsProtected(n.id, notebookId)) await inlineLiveImages(); else await externalizeImages(n.id);
+  } catch (ex) { console.warn('images', ex); }
+  if (state.currentId !== n.id) return;
+  const html = editorHTML();
   const prevHtml = n.protected ? state.plainHtml.get(n.id) : n.html;
   if (title === n.title && html === prevHtml && notebookId === (n.notebookId || null)) {
     $('#editor-foot').textContent = T("Modificata {0} · cifrata AES-256-GCM", fmtDate(n.updatedAt));
@@ -1440,7 +1457,8 @@ async function saveCurrent() {
     $('#note-nb').value = notebookId || '';
     fields = await contentFields(n, html, notebookId);
   }
-  if (html !== prevHtml || title !== n.title) await maybeRevision(n);
+  // the first change after a sync always saves the synced version: it is the base for automatic merges
+  if (html !== prevHtml || title !== n.title) await maybeRevision(n, n.updatedAt <= (state.lastSyncAt || 0));
   const saved = await saveItem({ ...n, title, notebookId, ...fields });
   if (saved.protected) state.plainHtml.set(n.id, html); else state.plainHtml.delete(n.id);
   $('#btn-notekey').classList.toggle('on', !!saved.protected);
@@ -1459,6 +1477,7 @@ function editorHTML() {
   clone.querySelectorAll('.img-sel, .ocr-pending, .ocr-busy, .blk-sel, .broken, .trashed').forEach(e => e.classList.remove('img-sel', 'ocr-pending', 'ocr-busy', 'blk-sel', 'broken', 'trashed'));
   clone.querySelectorAll('[class=""]').forEach(e => e.removeAttribute('class'));
   clone.querySelectorAll('a[title]').forEach(a => a.removeAttribute('title'));
+  clone.querySelectorAll('img[data-att]').forEach(i => { i.removeAttribute('src'); i.classList.remove('img-missing'); if (!i.className) i.removeAttribute('class'); });
   return clone.innerHTML;
 }
 window.addEventListener('pagehide', () => { if (state.saveTimer) saveCurrent(); });
@@ -1470,6 +1489,7 @@ async function protectCurrent(password) {
   if (n.protected?.nb) { toast(T('La nota è già protetta dalla password del suo quaderno')); return; }
   await flushSave();
   n = state.items.get(n.id); // flushSave stored a new copy (title / text just typed): use that one
+  await inlineLiveImages(); // the images go inside the doubly encrypted content
   const html = editorHTML();
   await maybeRevision(n, true);
   const salt = C.newSalt();
@@ -1787,10 +1807,18 @@ async function insertImages(files, showText = false) {
   const imgs = files.filter(f => f.type.startsWith('image/'));
   if (!imgs.length) return;
   editor.focus();
+  const noteId = state.currentId;
   for (const f of imgs) {
     try {
       const src = await resizeImage(f);
-      document.execCommand('insertHTML', false, `<img src="${src}" alt=""><p><br></p>`);
+      const d = dataUrlBytes(src);
+      if (d && !noteIsProtected(noteId)) {
+        // separate encrypted attachment: the note stays light and editing its text doesn't re-upload the image
+        const attId = await storeAttachment(noteId, f.name || 'image', d.mime, d.bytes);
+        const url = attUrl(attId, d.bytes, d.mime);
+        editor.focus();
+        document.execCommand('insertHTML', false, `<img src="${url}" data-att="${attId}" alt=""><p><br></p>`);
+      } else document.execCommand('insertHTML', false, `<img src="${src}" alt=""><p><br></p>`);
     } catch { toast(T("Immagine non supportata: {0}", f.name)); }
   }
   scheduleSave();
@@ -1798,6 +1826,77 @@ async function insertImages(files, showText = false) {
   const fresh = [...editor.querySelectorAll('img:not([data-ocr])')];
   if (showText) await revealOcr(fresh);
   else indexImages(state.currentId, fresh);
+}
+
+/* ---------- images as separate encrypted attachments ----------
+ * New images are stored like PDFs (encrypted pieces, see storeAttachment) and the note keeps only
+ * <img data-att="…">: the note stays light and editing its text doesn't re-upload the photos.
+ * In a protected note (own password or protected notebook) images stay inside the note, so they get the
+ * double encryption too. Older notes are converted the first time they are saved. */
+state.imgUrls = new Map(); // attachment id -> blob: address (only while unlocked)
+const IMG_EXTERNAL_MIN = 24_000; // smaller inline images (icons…) stay in the note
+function dataUrlBytes(src) {
+  const m = (src || '').match(/^data:(image\/[\w+.-]+);base64,(.*)$/);
+  return m ? { mime: m[1], bytes: C.fromB64(m[2]) } : null;
+}
+function attUrl(attId, bytes, mime) {
+  if (!state.imgUrls.has(attId)) state.imgUrls.set(attId, URL.createObjectURL(new Blob([bytes], { type: mime || 'image/jpeg' })));
+  return state.imgUrls.get(attId);
+}
+function noteIsProtected(noteId, nbId) {
+  const n = state.items.get(noteId);
+  if (n?.protected) return true;
+  const nb = state.items.get(nbId === undefined ? n?.notebookId : nbId);
+  return !!nb?.protected;
+}
+/** Give the attachment images of the editor (or of root) their picture. */
+async function showAttImages(root = editor) {
+  for (const img of [...root.querySelectorAll('img[data-att]')]) {
+    const id = img.getAttribute('data-att');
+    try {
+      const meta = state.items.get(id);
+      img.src = state.imgUrls.get(id) || attUrl(id, await loadAttachment(id), meta?.mime);
+      img.classList.remove('img-missing');
+    } catch (ex) {
+      img.classList.add('img-missing');
+      img.alt = ex.message;
+      img.title = ex.message;
+    }
+  }
+}
+/** Inline images of the open note → attachments. */
+async function externalizeImages(noteId) {
+  for (const img of [...editor.querySelectorAll('img[src^="data:"]:not([data-att])')]) {
+    if (img.closest('.pdf-att')) continue;
+    const d = dataUrlBytes(img.getAttribute('src'));
+    if (!d || d.bytes.length < IMG_EXTERNAL_MIN) continue;
+    const attId = await storeAttachment(noteId, 'image', d.mime, d.bytes);
+    if (state.currentId !== noteId || !editor.contains(img)) return;
+    img.setAttribute('data-att', attId);
+    img.src = attUrl(attId, d.bytes, d.mime);
+  }
+}
+const toDataUrl = (bytes, mime) => `data:${mime || 'image/jpeg'};base64,${C.toB64(bytes)}`;
+/** Attachment images of the open note → back inside the note (it is being protected). */
+async function inlineLiveImages() {
+  for (const img of [...editor.querySelectorAll('img[data-att]')]) {
+    const id = img.getAttribute('data-att');
+    try {
+      img.src = toDataUrl(await loadAttachment(id), state.items.get(id)?.mime);
+      img.removeAttribute('data-att');
+    } catch { /* not available: it stays an attachment */ }
+  }
+}
+/** Copy of an HTML with the attachment images as data: addresses (exports, shared files). */
+async function inlineAttImages(html) {
+  if (!/data-att=/.test(html) || !/<img/i.test(html)) return html;
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  for (const img of [...doc.querySelectorAll('img[data-att]')]) {
+    const id = img.getAttribute('data-att');
+    try { img.setAttribute('src', toDataUrl(await loadAttachment(id), state.items.get(id)?.mime)); img.removeAttribute('data-att'); }
+    catch { img.remove(); }
+  }
+  return doc.body.innerHTML;
 }
 
 /* ---------- OCR ----------
@@ -1840,17 +1939,18 @@ function updateOcrBadge() {
 }
 
 /** Save the text recognised in the image (in the editor if the note is open, otherwise in the saved note). */
+const imgKey = i => i.getAttribute('data-att') || i.getAttribute('src');
 async function storeOcr(noteId, src, text) {
   text = (text || '').slice(0, OCR_MAX);
   if (state.currentId === noteId) {
-    const img = [...editor.querySelectorAll('img')].find(i => i.getAttribute('src') === src && !i.hasAttribute('data-ocr'));
+    const img = [...editor.querySelectorAll('img')].find(i => imgKey(i) === src && !i.hasAttribute('data-ocr'));
     if (img) { img.setAttribute('data-ocr', text); scheduleSave(); }
     return;
   }
   const n = state.items.get(noteId);
   if (!n || !state.key) return;
   const doc = new DOMParser().parseFromString(n.html || '', 'text/html');
-  const img = [...doc.querySelectorAll('img')].find(i => i.getAttribute('src') === src && !i.hasAttribute('data-ocr'));
+  const img = [...doc.querySelectorAll('img')].find(i => imgKey(i) === src && !i.hasAttribute('data-ocr'));
   if (!img) return;
   img.setAttribute('data-ocr', text);
   await saveItem({ ...n, html: doc.body.innerHTML });
@@ -1859,14 +1959,16 @@ async function storeOcr(noteId, src, text) {
 
 /** Background OCR, queued, without showing anything in the note. */
 async function indexImages(noteId, imgs) {
-  const srcs = [...new Set(imgs.map(i => i.getAttribute('src')))].filter(s => s && !bgQueued.has(s));
+  // key = attachment id (or the data: address of inline images); the image is read from its current src
+  const byKey = new Map(imgs.filter(i => i.getAttribute('src')).map(i => [imgKey(i), i.getAttribute('src')]));
+  const srcs = [...byKey.keys()].filter(s => s && !bgQueued.has(s));
   if (!srcs.length || !noteId) return;
   srcs.forEach(s => bgQueued.add(s));
   bgPending += srcs.length; updateOcrBadge();
   for (const src of srcs) {
     try {
       if (!state.key) continue;
-      const { text } = await recognize(src);
+      const { text } = await recognize(byKey.get(src));
       if (state.key) await storeOcr(noteId, src, text);
     } catch (ex) {
       console.warn(T('OCR in background non riuscito'), ex);
@@ -2000,7 +2102,7 @@ async function doSync() {
   const key = state.key;
   try {
     await flushSave();
-    const res = await sync();
+    const res = await sync({ lazyAttachments: settings.lazyAtt });
     const stillOpen = () => state.key === key;
     for (const rec of res.conflicts) {
       try {
@@ -2028,9 +2130,15 @@ async function doSync() {
       }
       renderAll();
     }
+    state.lastSyncAt = Date.now();
+    // try to merge the conflicting notes automatically (only if no part was changed differently on both sides)
+    let merged = 0;
+    for (const rec of res.conflicts) { try { if (await autoMerge(rec.id, { quiet: true })) merged++; } catch (ex) { console.warn('auto merge', ex); } }
+    if (merged) { renderAll(); if (state.currentId) await openNote(state.currentId); }
     const t = new Date().toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
     updateSyncStatus(T("Drive: sincronizzato {0} (↑{1} ↓{2})", t, res.up, res.down));
-    if (res.conflicts.length) toast(Tp(res.conflicts.length, '⚠ Una nota modificata su due dispositivi: aprila per scegliere la versione', '⚠ {0} note modificate su due dispositivi: aprile per scegliere la versione'), 7000);
+    if (merged) toast(Tp(merged, '⇄ Una nota modificata su due dispositivi: modifiche unite automaticamente', '⇄ {0} note modificate su due dispositivi: modifiche unite automaticamente'), 6000);
+    if (res.conflicts.length > merged) toast(Tp(res.conflicts.length - merged, '⚠ Una nota modificata su due dispositivi: aprila per scegliere la versione', '⚠ {0} note modificate su due dispositivi: aprile per scegliere la versione'), 7000);
   } catch (ex) {
     if (ex.message === 'DRIVE_AUTH') updateSyncStatus(T('Drive: sessione scaduta, premi Sincronizza'));
     else { updateSyncStatus(T('Drive: errore')); toast(ex.message, 7000); }
@@ -2061,10 +2169,12 @@ $('#btn-settings').addEventListener('click', () => {
   showCloudFields();
   $('#autolock').value = settings.autolock;
   $('#lock-hide').value = String(settings.lockHide);
+  $('#lazy-att').value = settings.lazyAtt ? '1' : '0';
   $('#clip-secs').value = settings.clipSecs;
   $('#quick-key').value = settings.quickKey;
   smsg('');
   refreshBioUi();
+  refreshKdfUi();
   dlg.showModal();
 });
 $('#client-id').addEventListener('change', e => { settings.clientId = e.target.value; });
@@ -2081,10 +2191,17 @@ function showCloudFields() {
 $('#cloud-provider').addEventListener('change', async e => {
   const next = e.target.value;
   if (next === cloud.provider()) { showCloudFields(); return; }
+  // attachment pieces not downloaded yet must come from the old service before leaving it
+  const stubs = (await db.getAllItems()).filter(r => r.stub);
+  if (stubs.length) {
+    if (!cloud.isConnected()) { e.target.value = cloud.provider(); smsg(T('Prima collegati a {0}: alcuni allegati non sono ancora scaricati su questo dispositivo.', cloud.label())); return; }
+    try { let k = 0; for (const r of stubs) { smsg(T('Scarico gli allegati… {0}/{1}', ++k, stubs.length)); await fetchStub(r); } }
+    catch (ex) { e.target.value = cloud.provider(); smsg(ex.message); return; }
+  }
   cloud.disconnect();
   settings.driveLinked = false;
   cloud.setProvider(next);
-  for (const r of await db.getAllItems()) await db.putItem({ ...r, dirty: true });
+  for (const r of await db.getAllItems()) if (!r.stub) await db.putItem({ ...r, dirty: true });
   $('#sync-name').textContent = cloud.label();
   showCloudFields();
   updateSyncStatus();
@@ -2093,6 +2210,7 @@ $('#cloud-provider').addEventListener('change', async e => {
 $('#client-secret').addEventListener('change', e => { settings.clientSecret = e.target.value; });
 $('#autolock').addEventListener('change', e => { settings.autolock = Math.max(1, Math.min(120, Number(e.target.value) || 5)); });
 $('#lock-hide').addEventListener('change', e => { settings.lockHide = Number(e.target.value); });
+$('#lazy-att').addEventListener('change', e => { settings.lazyAtt = e.target.value === '1'; if (!settings.lazyAtt) scheduleSync(); });
 $('#clip-secs').addEventListener('change', e => {
   const v = Math.max(0, Math.min(600, Math.round(Number(e.target.value)) || 0));
   settings.clipSecs = v; e.target.value = v;
@@ -2145,7 +2263,31 @@ $('#btn-change-pass').addEventListener('click', async () => {
     await db.setMeta('vault', meta);
     state.meta = meta;
     $('#cp-old').value = $('#cp-new').value = '';
+    refreshKdfUi();
     smsg(T('Password cambiata. Gli altri dispositivi la useranno dopo la prossima sincronizzazione.'));
+    scheduleSync();
+  } catch (ex) { smsg(ex.message === T('Password errata') ? T('Password attuale errata') : ex.message); }
+});
+
+/* Password derivation: Argon2id for new vaults; older ones (PBKDF2) move with one click, keeping the same password */
+function refreshKdfUi() {
+  const argon = state.meta?.kdf?.name === 'argon2id';
+  $('#kdf-status').textContent = T('Derivazione della chiave dalla password: {0}', C.kdfName(state.meta)) +
+    (argon ? '' : T(' · Argon2id resiste molto meglio agli attacchi con schede grafiche.'));
+  $('#btn-kdf-upgrade').hidden = argon;
+}
+$('#btn-kdf-upgrade').addEventListener('click', async () => {
+  const p = $('#cp-old').value;
+  if (!p) { smsg(T('Scrivi la password attuale nel campo qui sopra, poi premi di nuovo.')); $('#cp-old').focus(); return; }
+  if (!confirm(T('Passare ad Argon2id?\n\nLa password resta la stessa e le note non vengono ricifrate. Aggiorna SecretClip anche sugli altri dispositivi: le versioni precedenti alla 0.3 non sapranno più sbloccare l\'archivio.'))) return;
+  try {
+    smsg(T('Aggiornamento…'));
+    const meta = await C.upgradeKdf(await db.getMeta('vault'), p);
+    await db.setMeta('vault', meta);
+    state.meta = meta;
+    $('#cp-old').value = '';
+    refreshKdfUi();
+    smsg(T('Fatto: l\'archivio ora usa Argon2id.'));
     scheduleSync();
   } catch (ex) { smsg(ex.message === T('Password errata') ? T('Password attuale errata') : ex.message); }
 });
@@ -2420,7 +2562,10 @@ async function openConflict(origId) {
     el('div', { class: 'conf-cols' },
       col(T('Versione sincronizzata'), T("da un altro dispositivo · {0}", fmtDate(orig.updatedAt)), orig, a, 'old', () => resolve('orig')),
       col(T('Versione di questo dispositivo'), T("non sincronizzata · {0}", fmtDate(copy.updatedAt)), copy, b, 'new', () => resolve('copy'))),
-    el('div', { class: 'row end' }, el('button', { class: 'secondary', onclick: () => resolve('both') }, T('Tieni entrambe (come due note)')))));
+    el('div', { class: 'row end' },
+      el('button', { class: 'secondary', onclick: () => resolve('both') }, T('Tieni entrambe (come due note)')),
+      el('button', { class: 'primary', title: T('Unisce le modifiche dei due dispositivi; dove la stessa parte è cambiata in modo diverso tiene entrambe le versioni'),
+        onclick: async () => { bigDlg.close(); await autoMerge(origId, { force: true }); } }, T('⇄ Unisci le due versioni')))));
   bigDlg.showModal();
   async function resolve(choice) {
     const o = state.items.get(origId), c = state.items.get(copy.id);
@@ -2445,6 +2590,54 @@ async function openConflict(origId) {
     await openNote(origId);
     toast(T('Conflitto risolto'));
   }
+}
+
+/**
+ * Automatic merge of a conflict: three-way, by blocks, against the most recent common version in the
+ * history (see merge.js). quiet: only if nothing conflicts. force: also when parts conflict (both kept).
+ * Returns true if the conflict was resolved.
+ */
+async function autoMerge(origId, { quiet = false, force = false } = {}) {
+  const o = state.items.get(origId);
+  const c = conflictCopies(origId)[0];
+  if (!o || !c) return false;
+  if (!isOpenable(o) || !isOpenable(c)) return false;
+  const a = await plainOf(o).catch(() => null), b = await plainOf(c).catch(() => null);
+  if (a == null || b == null) return false;
+  // base: the newest saved version older than both
+  let base = null, baseTitle = null;
+  const limit = Math.min(o.updatedAt, c.updatedAt);
+  const times = (state.revTimes.get(origId) || []).filter(t => t <= limit).sort((x, y) => y - x);
+  for (const ts of times.slice(0, 3)) {
+    try {
+      const rev = await loadRaw(`r-${origId}-${ts}`);
+      if (!rev) continue;
+      const html = await revPlain(rev, o);
+      if (html == null) continue;
+      base = html; baseTitle = rev.title ?? null;
+      break;
+    } catch { /* version not readable: try the previous one */ }
+  }
+  const m = mergeHtml(base, a, b);
+  if (m.conflicts && !force) return false;
+  if (origId === state.currentId) await flushSave();
+  await maybeRevision(o, true);
+  const html = sanitize(m.html);
+  const tags = [...new Set([...(o.tags || []), ...(c.tags || [])])];
+  const fresh = state.items.get(origId);
+  await saveItem({ ...fresh, title: pick3(baseTitle, o.title || '', c.title || ''), tags, ...(await contentFields(fresh, html, fresh.notebookId)) });
+  if (state.items.get(origId).protected) state.plainHtml.set(origId, html);
+  // the local version stays in the history, like a discarded one
+  await saveRaw(`r-${origId}-${c.updatedAt}`, { type: 'revision', noteId: origId, ts: c.updatedAt, title: c.title || '', html: c.protected ? '' : c.html || '', protected: c.protected, tags: c.tags || [] });
+  const l = state.revTimes.get(origId) || []; l.push(c.updatedAt); state.revTimes.set(origId, l);
+  await deleteItem(c.id);
+  state.plainHtml.delete(c.id);
+  if (!quiet) {
+    renderAll();
+    await openNote(origId);
+    toast(m.conflicts ? Tp(m.conflicts, 'Versioni unite: 1 parte cambiata su entrambi i dispositivi è stata tenuta due volte', 'Versioni unite: {0} parti cambiate su entrambi i dispositivi sono state tenute due volte') : T('Versioni unite'), 6000);
+  }
+  return true;
 }
 
 /* ====================================================================================
@@ -2591,7 +2784,7 @@ const vault = initVaultExtras({
   editor, embeds, toast, copy: t => secureClip.copyText(t), onChange: () => scheduleSave(), snapshot: () => blocks.snapshot(),
   pickFile, notes, readableHtml, strength: strengthScore, openNote, flushSave,
   getNote: id => state.items.get(id), getItem: id => state.items.get(id), currentNote: () => state.items.get(state.currentId),
-  loadAttachment: id => loadAttachment(id), download: (bytes, name, mime) => downloadBytes(bytes, name, mime),
+  loadAttachment: id => loadAttachment(id), download: (bytes, name, mime) => downloadBytes(bytes, name, mime), inlineAttImages: h => inlineAttImages(h),
 });
 /** Extra entries of the note's "⋯" menu. */
 const moreNoteItems = () => vault.moreItems();
@@ -2894,6 +3087,12 @@ async function importBackup(data) {
 }
 
 async function exportEncryptedZip() {
+  const stubs = (await db.getAllItems()).filter(r => r.stub);
+  if (stubs.length) {
+    if (!cloud.isConnected()) { smsg(T('Alcuni allegati non sono ancora scaricati: collegati a {0} per un backup completo.', cloud.label())); return; }
+    let k = 0;
+    for (const r of stubs) { smsg(T('Scarico gli allegati per il backup… {0}/{1}', ++k, stubs.length)); await fetchStub(r); }
+  }
   const items = (await db.getAllItems()).map(({ id, iv, ct, updatedAt, deleted }) => ({ id, iv, ct, updatedAt, deleted }));
   const data = { app: 'secretclip', version: 1, exportedAt: Date.now(), meta: await db.getMeta('vault'), items };
   const bytes = await importers.zip({
@@ -2929,8 +3128,9 @@ async function exportMarkdown() {
   };
   let skipped = 0, resN = 0;
   for (const n of list) {
-    const html = await plainOf(n).catch(() => null);
+    let html = await plainOf(n).catch(() => null);
     if (html == null) { skipped++; continue; }
+    html = await inlineAttImages(html);
     const me = paths.get(n.id);
     const pdfs = [];
     const md = importers.htmlToMarkdown(html, {

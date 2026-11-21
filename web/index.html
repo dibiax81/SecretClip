@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; worker-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://www.googleapis.com https://accounts.google.com/gsi/ https://graph.microsoft.com https://login.microsoftonline.com https://*.microsoftpersonalcontent.com https://*.1drv.com https://*.sharepoint.com https://*.livefilestore.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client; worker-src 'self'; connect-src 'self' blob: ipc: http://ipc.localhost https://www.googleapis.com https://accounts.google.com/gsi/ https://graph.microsoft.com https://login.microsoftonline.com https://*.microsoftpersonalcontent.com https://*.1drv.com https://*.sharepoint.com https://*.livefilestore.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'none'">
   <meta name="theme-color" content="#E8EBF3" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#111218" media="(prefers-color-scheme: dark)">
   <title>SecretClip</title>
@@ -241,6 +241,12 @@
             </label>
           </details>
         </div>
+        <label>Allegati (immagini e PDF)
+          <select id="lazy-att">
+            <option value="1">Scarica quando li apri (sincronizzazione più leggera)</option>
+            <option value="0">Scarica sempre tutto (per usarli anche offline)</option>
+          </select>
+        </label>
         <div class="row">
           <button type="button" id="btn-connect" class="secondary">Collega Drive</button>
           <button type="button" id="btn-disconnect" class="secondary">Scollega</button>
@@ -276,6 +282,8 @@
         <label>Password attuale<input type="password" id="cp-old" autocomplete="current-password"></label>
         <label>Nuova password<input type="password" id="cp-new" autocomplete="new-password" minlength="8"></label>
         <button type="button" id="btn-change-pass" class="secondary">Cambia password</button>
+        <p class="muted small-text" id="kdf-status"></p>
+        <button type="button" id="btn-kdf-upgrade" class="secondary" hidden>Passa ad Argon2id</button>
       </fieldset>
       <fieldset>
         <legend>Sblocco biometrico (facoltativo)</legend>
