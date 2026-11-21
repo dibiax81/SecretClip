@@ -21,6 +21,7 @@ import * as importers from './importers.js';
 import { t as T, tp as Tp, lang, locale, langPref, setLang, translateDom } from './i18n.js';
 import { initPanes } from './panes.js';
 import { initFeatures } from './features.js';
+import { initVaultExtras } from './vault-extras.js';
 
 /* ---------- theme (light / dark / automatic) and platform ---------- */
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -183,6 +184,8 @@ function cleanNode(node) {
       else if (n === 'data-src' && tag === 'DIV') keep = v.length <= 20000;
       else if (n === 'data-secret' && tag === 'SPAN') keep = v.length <= 200000 && /^[A-Za-z0-9+/=]+$/.test(v);
       else if (n === 'data-att' && tag === 'DIV') keep = ATT_ID_RE.test(v);
+      else if (n === 'data-totp' && tag === 'DIV') keep = v.length <= 2000 && (/^otpauth:\/\/totp\//i.test(v) || /^[A-Z2-7=\s]+$/i.test(v));
+      else if (n === 'data-label' && tag === 'DIV') keep = v.length <= 120;
       else if ((n === 'data-name' || n === 'data-size' || n === 'data-pages') && tag === 'DIV') keep = v.length <= 300;
       else if (n === 'data-ocr' && tag === 'DIV') { if (v.length > 200000) child.setAttribute(attr.name, v.slice(0, 200000)); keep = true; }
       else if (n === 'class') {
@@ -1068,6 +1071,7 @@ async function openNoteInner(id) {
   $('#editor').innerHTML = sanitize(html) || '<p><br></p>';
   blocks.normalize();
   embeds.render();                   // formulas, diagrams, highlighted code, PDFs
+  vault.render();                    // 2FA codes
   linkify(editor, { force: true }); // addresses in notes written before this feature
   noteLinks.refresh();               // updated titles and links to deleted notes
   renderBacklinks(n);
@@ -1451,6 +1455,7 @@ $('#editor').addEventListener('input', scheduleSave);
 function editorHTML() {
   const clone = $('#editor').cloneNode(true);
   embeds.strip(clone);
+  vault.strip(clone);
   clone.querySelectorAll('.img-sel, .ocr-pending, .ocr-busy, .blk-sel, .broken, .trashed').forEach(e => e.classList.remove('img-sel', 'ocr-pending', 'ocr-busy', 'blk-sel', 'broken', 'trashed'));
   clone.querySelectorAll('[class=""]').forEach(e => e.removeAttribute('class'));
   clone.querySelectorAll('a[title]').forEach(a => a.removeAttribute('title'));
@@ -2582,8 +2587,14 @@ const features = initFeatures({
   notebookName: n => (n.notebookId && state.items.get(n.notebookId) ? nbPath(n.notebookId) : ''), fmtDate,
   moreItems: () => moreNoteItems(),
 });
-/** Extra entries of the note's "⋯" menu (filled by the vault features). */
-let moreNoteItems = () => [];
+const vault = initVaultExtras({
+  editor, embeds, toast, copy: t => secureClip.copyText(t), onChange: () => scheduleSave(), snapshot: () => blocks.snapshot(),
+  pickFile, notes, readableHtml, strength: strengthScore, openNote, flushSave,
+  getNote: id => state.items.get(id), getItem: id => state.items.get(id), currentNote: () => state.items.get(state.currentId),
+  loadAttachment: id => loadAttachment(id), download: (bytes, name, mime) => downloadBytes(bytes, name, mime),
+});
+/** Extra entries of the note's "⋯" menu. */
+const moreNoteItems = () => vault.moreItems();
 $('#btn-insert').addEventListener('click', () => {
   const r = $('#btn-insert').getBoundingClientRect();
   embeds.showMenu(r.left, r.bottom + 4, [
@@ -2597,6 +2608,7 @@ $('#btn-insert').addEventListener('click', () => {
     { label: T('📎  Collegamento a un\'altra nota'), fn: () => noteLinks.insertTrigger() },
     '-',
     { label: T('🔏  Cifra il testo selezionato…'), fn: () => embeds.encryptSelection() },
+    ...vault.insertItems(),
   ]);
 });
 
@@ -2797,7 +2809,17 @@ function placeCaretAtEnd() {
  * ==================================================================================== */
 async function importFiles(files) {
   smsg(T('Lettura dei file…'));
-  const res = await importers.parseFiles(files);
+  files = [...files];
+  // notes shared as encrypted files (.scnote): ask their password, then import them like the others
+  const shared = files.filter(f => /\.scnote$/i.test(f.name));
+  const res = await importers.parseFiles(files.filter(f => !shared.includes(f)));
+  for (const f of shared) {
+    try {
+      const d = await vault.readShared(f);
+      if (!d) { res.skipped.push(T('{0} (annullato)', f.name)); continue; }
+      res.notes.push({ key: 'scnote-' + res.notes.length, title: d.title, html: d.html, tags: d.tags || [], createdAt: d.createdAt, attachments: d.attachments || [] });
+    } catch (ex) { res.skipped.push(ex.message); }
+  }
   let restored = 0;
   for (const data of res.backups) restored += await importBackup(data);
   if (!res.notes.length) {

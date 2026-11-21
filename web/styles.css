@@ -878,3 +878,38 @@ button.icon.on { color: var(--accent); background: var(--accent-soft); }
   .print-body .ocr-text { display: none; }
   @page { margin: 16mm 15mm; }
 }
+
+/* ---------- 2FA codes (TOTP) ---------- */
+.editor div.totp { display: flex; align-items: center; gap: 12px; margin: 8px 0; padding: 10px 14px; max-width: 460px; border-radius: 14px;
+  background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; user-select: none; transition: box-shadow .15s, background .15s; }
+.editor div.totp:hover { box-shadow: inset 0 0 0 1px var(--accent-line); }
+.editor div.totp > .ico { color: var(--ok); flex: none; }
+.totp-info { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.25; }
+.totp-label { font-weight: 650; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.totp-acc { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.totp-code { font: 700 22px/1 ui-monospace, "SF Mono", Consolas, monospace; letter-spacing: .06em; color: var(--accent); font-variant-numeric: tabular-nums; }
+.editor div.totp.ending .totp-code { color: var(--danger); }
+.totp-ring { width: 30px; height: 30px; flex: none; transform: rotate(-90deg); }
+.totp-ring circle { fill: none; stroke-width: 3.5; }
+.totp-ring .bg { stroke: var(--line-2); }
+.totp-ring .fg { stroke: var(--ok); stroke-linecap: round; transition: stroke-dasharray .9s linear; }
+.totp.ending .totp-ring .fg { stroke: var(--danger); }
+.totp-ring text { transform: rotate(90deg); transform-origin: 18px 18px; font: 700 11px/1 Inter, system-ui, sans-serif; fill: var(--muted); }
+.totp-copy { border: none; background: transparent; color: var(--muted); padding: 6px; border-radius: 8px; display: grid; place-items: center; }
+.totp-copy:hover { background: var(--panel); color: var(--fg); }
+.editor div.totp.copied { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* ---------- password generator and check ---------- */
+.pwgen-out { font: 600 18px/1.4 ui-monospace, "SF Mono", Consolas, monospace; word-break: break-all; padding: 12px 14px; border-radius: 12px;
+  background: var(--panel-2); user-select: all; letter-spacing: .02em; }
+.pwgen-meter { height: 6px; border-radius: 6px; background: var(--line); margin: 10px 0 4px; overflow: hidden; }
+.pwgen-meter .bar { display: block; height: 100%; border-radius: 6px; transition: width .2s; }
+.pwgen-meter .bar.weak { background: var(--danger); } .pwgen-meter .bar.ok { background: #E1A100; } .pwgen-meter .bar.strong { background: var(--ok); }
+.pwgen-bits { font-size: 12.5px; color: var(--muted); }
+.pwcheck h3 { font-size: 14px; margin: 14px 0 6px; }
+.pwcheck h3.reused { color: var(--danger); } .pwcheck h3.weak { color: #B45309; }
+:root[data-theme="dark"] .pwcheck h3.weak { color: #FBBF24; }
+.pwcheck-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.pwcheck-lab { color: var(--fg-2); margin-right: 4px; }
+.pwcheck-sum { font-size: 13px; color: var(--muted); margin: 0 0 4px; }
+.pwcheck button.linkish { font-size: 13px; color: var(--accent); }
