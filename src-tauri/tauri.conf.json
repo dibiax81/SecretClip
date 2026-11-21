@@ -29,7 +29,8 @@
   "bundle": {
     "active": true,
     "targets": [
-      "nsis"
+      "nsis",
+      "msi"
     ],
     "publisher": "SecretClip",
     "shortDescription": "Encrypted notes synced with Google Drive or OneDrive",
@@ -51,6 +52,13 @@
           "Italian"
         ],
         "displayLanguageSelector": false
+      },
+      "wix": {
+        "language": [
+          "it-IT",
+          "en-US"
+        ],
+        "upgradeCode": "6f1d3c2a-8b4e-4c7a-9d21-5e0f3a7b9c14"
       }
     },
     "macOS": {

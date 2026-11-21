@@ -11,7 +11,7 @@ before it touches the disk or the cloud (Google Drive or Microsoft OneDrive). Th
 
 ## Download
 Every `v*` tag (e.g. `v0.2.0`, created from GitHub → *Releases → Draft a new release*) builds both apps and attaches
-them to the release: `SecretClip_<version>_universal.dmg` (macOS), the Windows installer and `SecretClip-portable.exe`.
+them to the release: `SecretClip_<version>_universal.dmg` (macOS), the Windows installers (`.exe` and `.msi`, Italian and English) and `SecretClip-portable.exe`.
 Without a tag, *Actions → Build Windows / Build macOS / Build Linux → Run workflow* gives the same files as artifacts.
 Linux: `SecretClip_<version>_amd64.AppImage` and `.deb`.
 

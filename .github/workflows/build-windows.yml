@@ -1,6 +1,6 @@
 # Builds SecretClip for Windows on GitHub (nothing to install on your PC).
 # Start: Actions tab -> "Build Windows" -> Run workflow, or push a v* tag.
-# Result: "SecretClip-windows" artifact with the installer and the portable exe.
+# Result: "SecretClip-windows" artifact with the installers (NSIS .exe and .msi, Italian and English) and the portable exe.
 # On a v* tag both files are also attached to the GitHub Release for that tag.
 name: Build Windows
 
@@ -71,6 +71,7 @@ jobs:
           name: SecretClip-windows
           path: |
             src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
             src-tauri/target/release/secretclip.exe
 
       # On a v* tag: attach installer and portable exe to the GitHub Release (created if missing).
@@ -83,7 +84,7 @@ jobs:
         run: |
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "SecretClip $TAG" --generate-notes || true
           cp src-tauri/target/release/secretclip.exe SecretClip-portable.exe
-          gh release upload "$TAG" src-tauri/target/release/bundle/nsis/*.exe SecretClip-portable.exe --clobber
+          gh release upload "$TAG" src-tauri/target/release/bundle/nsis/*.exe src-tauri/target/release/bundle/msi/*.msi SecretClip-portable.exe --clobber
           # automatic updates: signature + latest-windows.json manifest
           if [ "${{ steps.upd.outputs.on }}" = "1" ]; then
             SETUP=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe | head -1)

@@ -11,7 +11,7 @@ App per appunti con testo formattato, immagini, OCR, quaderni e ricerca. Tutto v
 
 ## Download
 Ogni tag `v*` (es. `v0.2.0`, creato da GitHub → *Releases → Draft a new release*) compila le due app e le allega
-alla release: `SecretClip_<versione>_universal.dmg` (macOS), l'installer Windows e `SecretClip-portable.exe`.
+alla release: `SecretClip_<versione>_universal.dmg` (macOS), gli installer Windows (`.exe` e `.msi`, in italiano e inglese) e `SecretClip-portable.exe`.
 Senza tag, *Actions → Build Windows / Build macOS / Build Linux → Run workflow* produce gli stessi file come artifact.
 Linux: `SecretClip_<versione>_amd64.AppImage` e `.deb`.
 
