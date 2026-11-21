@@ -29,8 +29,31 @@ jobs:
           workspaces: src-tauri
 
       - run: npm install --no-audit --no-fund
-      - run: npm run build
+
+      # Automatic updates: active only if the update signing key is configured
+      # (secret TAURI_SIGNING_PRIVATE_KEY [+ TAURI_SIGNING_PRIVATE_KEY_PASSWORD], variables UPDATER_PUBKEY and UPDATER_ENDPOINT).
+      - name: Updater configuration
+        id: upd
+        shell: bash
         env:
+          PUBKEY: ${{ vars.UPDATER_PUBKEY }}
+          ENDPOINT: ${{ vars.UPDATER_ENDPOINT }}
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          if [ -n "$PUBKEY" ] && [ -n "$ENDPOINT" ] && [ "$HAS_KEY" = "true" ]; then
+            node -e 'require("fs").writeFileSync("updater.conf.json", JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:process.env.PUBKEY,endpoints:[process.env.ENDPOINT]}}}))'
+            echo "args=--config updater.conf.json" >> "$GITHUB_OUTPUT"
+            echo "on=1" >> "$GITHUB_OUTPUT"
+            echo "Automatic updates: ON ($ENDPOINT)"
+          else
+            echo "Automatic updates: off (signing key / UPDATER_PUBKEY / UPDATER_ENDPOINT not set)"
+          fi
+
+      - run: npm run build -- ${{ steps.upd.outputs.args }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
           # Google OAuth "Desktop app" client embedded in the app (repo Settings -> Secrets and variables -> Actions;
           # read from Secrets, or from Variables with the same names).
           # If missing, the app falls back to asking for the Client ID in its settings.
@@ -61,3 +84,10 @@ jobs:
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "SecretClip $TAG" --generate-notes || true
           cp src-tauri/target/release/secretclip.exe SecretClip-portable.exe
           gh release upload "$TAG" src-tauri/target/release/bundle/nsis/*.exe SecretClip-portable.exe --clobber
+          # automatic updates: signature + latest-windows.json manifest
+          if [ "${{ steps.upd.outputs.on }}" = "1" ]; then
+            SETUP=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe | head -1)
+            BASE="${{ vars.UPDATER_DOWNLOAD_BASE || format('https://github.com/{0}/releases/download', github.repository) }}"
+            node scripts/updater-json.mjs "${TAG#v}" windows-x86_64 "$BASE/$TAG/$(basename "$SETUP")" "$SETUP.sig" latest-windows.json
+            gh release upload "$TAG" "$SETUP.sig" latest-windows.json --clobber
+          fi

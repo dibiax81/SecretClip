@@ -3178,6 +3178,35 @@ if (drive.isDesktop) {
   invoke('set_lang', { lang }).catch(() => {}); // native-side messages in the same language
   registerQuickKey(settings.quickKey).catch(ex => console.warn(T('Scorciatoia nota rapida:'), ex));
   window.__TAURI__.event.listen('quick-note', () => quickNote()).catch(() => {});
+  // system tray: "Lock the vault" and "keep in the tray when closing"
+  window.__TAURI__.event.listen('tray-lock', () => lock()).catch(() => {});
+  const closeTray = () => localStorage.getItem('sc.closeTray') === '1';
+  invoke('set_close_to_tray', { on: closeTray() }).catch(() => {});
+  $('#close-tray').value = closeTray() ? '1' : '0';
+  $('#close-tray').addEventListener('change', e => {
+    localStorage.setItem('sc.closeTray', e.target.value);
+    invoke('set_close_to_tray', { on: e.target.value === '1' }).catch(() => {});
+  });
+  // automatic updates (only in builds signed with an update key)
+  let updateVersion = null;
+  $('#btn-update').addEventListener('click', async () => {
+    const st = $('#update-status');
+    try {
+      if (updateVersion) {
+        if (state.key) await flushSave();
+        st.textContent = T('Scarico e installo la versione {0}…', updateVersion);
+        await invoke('update_install');
+        return;
+      }
+      st.textContent = T('Controllo…');
+      updateVersion = await invoke('update_check');
+      if (updateVersion) { st.textContent = T('Disponibile la versione {0}.', updateVersion); $('#btn-update').textContent = T('Installa e riavvia'); }
+      else st.textContent = T('SecretClip è aggiornato.');
+    } catch (ex) {
+      const msg = String(ex?.message || ex);
+      st.textContent = msg === 'NOT_CONFIGURED' ? T('Gli aggiornamenti automatici non sono attivi in questa build: scarica la nuova versione dalla pagina delle release.') : T('Controllo non riuscito: {0}', msg);
+    }
+  });
 }
 
 /* ---------- interface language ---------- */

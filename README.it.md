@@ -12,7 +12,35 @@ App per appunti con testo formattato, immagini, OCR, quaderni e ricerca. Tutto v
 ## Download
 Ogni tag `v*` (es. `v0.2.0`, creato da GitHub → *Releases → Draft a new release*) compila le due app e le allega
 alla release: `SecretClip_<versione>_universal.dmg` (macOS), l'installer Windows e `SecretClip-portable.exe`.
-Senza tag, *Actions → Build Windows / Build macOS → Run workflow* produce gli stessi file come artifact.
+Senza tag, *Actions → Build Windows / Build macOS / Build Linux → Run workflow* produce gli stessi file come artifact.
+Linux: `SecretClip_<versione>_amd64.AppImage` e `.deb`.
+
+## Novità della 0.3.0
+- **Colonne ridimensionabili**: trascina la maniglia tra barra laterale, elenco e editor (doppio clic = larghezza iniziale).
+- **Elenco delle note**: ordinamento per data di modifica/creazione o titolo; **selezione multipla** (Ctrl/⌘+clic,
+  Shift+clic) per spostare, taggare, fissare o cestinare più note insieme, anche trascinandole su un quaderno.
+- **Editor**: cerca e sostituisci (Ctrl+F / Ctrl+H, maiuscole, parola intera), **indice** dei titoli,
+  **evidenziatore e colore del testo** (Ctrl+Shift+H), **modalità concentrazione** (Ctrl+Shift+F), **stampa / salva in
+  PDF** della nota (Ctrl+P), **visore immagini** a tutto schermo (doppio clic: zoom, spostamento, ←/→).
+- **Promemoria ricorrenti**: ogni giorno, nei giorni feriali, ogni settimana, mese o anno.
+- **Codici 2FA (TOTP)** dentro le note (Inserisci → Codice 2FA): dalla chiave segreta, da un indirizzo `otpauth://` o
+  da uno **screenshot del codice QR**; codice aggiornato con conto alla rovescia, clic per copiarlo. La chiave resta
+  dentro la nota cifrata.
+- **Generatore di password** (caratteri, PIN, parole pronunciabili, con entropia) e **controllo password**: password
+  ripetute e deboli scritte nelle note (`Password: …`, `PIN = …`), controllate solo in memoria.
+- **Condivisione di una nota come file cifrato** (`.scnote`, AES-256-GCM, password propria): si importa da
+  *Impostazioni → Importa*.
+- **Unione automatica dei conflitti di sincronizzazione**: a tre vie, blocco per blocco, rispetto alla versione comune
+  nella cronologia. Se nulla si scontra l'unione avviene da sola; altrimenti "⇄ Unisci le due versioni" tiene entrambe
+  le varianti delle parti cambiate su tutti e due i dispositivi.
+- **Immagini come allegati cifrati separati** (come i PDF): modificare il testo di una nota non ricarica più le foto.
+  Le note vecchie si convertono al primo salvataggio. Gli allegati si possono **scaricare solo quando li apri**
+  (*Impostazioni → Sincronizzazione → Allegati*). Nelle note protette le immagini restano nel contenuto a doppia cifratura.
+- **Argon2id** (64 MiB, 3 passaggi, WebAssembly) per i nuovi archivi; quelli esistenti passano con un clic in
+  *Impostazioni → Sicurezza* (stessa password, note non ricifrate). **Prima aggiorna tutti i dispositivi alla 0.3.**
+- **Desktop**: icona nella barra di sistema / barra dei menu (apri, nuova nota, blocca, esci) e opzione per restare nella
+  barra quando chiudi la finestra; **build Linux** (AppImage + .deb); predisposizione agli **aggiornamenti automatici**
+  (vedi sotto).
 
 ## Novità della 0.2.0
 - **Nuovo aspetto "C1"**: schermate di sblocco e di primo avvio con un quadrante a combinazione nei colori dei quaderni:
@@ -279,12 +307,14 @@ e aggiungi l'URL alle origini autorizzate. Dal telefono, apri il sito e scegli "
 ```
 build-windows.ps1     build Windows con installazione automatica dei prerequisiti
 package.json          CLI di Tauri (npm run dev / build)
-.github/workflows/    build Windows su GitHub Actions
+.github/workflows/    build Windows, macOS e Linux su GitHub Actions
 src-tauri/            app desktop (Rust): config, icone, login Google PKCE + portachiavi
   src/oauth.rs        accesso Google / Microsoft (PKCE, portachiavi)
   src/lib.rs          comandi Google, browser, appunti, scorciatoia nota rapida (set_quick_shortcut)
   src/clipboard.rs    appunti esclusi dalla cronologia + svuotamento condizionato (arboard)
   src/browsers.rs     rilevamento browser installati (registro Windows, /Applications, PATH)
+  src/tray.rs         icona nella barra di sistema, "resta nella barra" alla chiusura
+  src/updates.rs      aggiornamenti automatici (attivi solo con la chiave di firma)
   src/i18n.rs         lingua dei messaggi nativi (tr / trf!)
   tauri.conf.json     finestra, bundle NSIS, identificatore it.secretclip.app
 web/                  l'app vera e propria (identica per desktop e web)
@@ -312,27 +342,53 @@ web/                  l'app vera e propria (identica per desktop e web)
   js/i18n-en.js       dizionario inglese (chiave = testo italiano)
   vendor/inter, lucide   font Inter (OFL) e icone Lucide (ISC), usate da js/icons.js
   vendor/pdfjs, katex, mermaid, hljs, fflate, marked   librerie open source, caricate solo al primo utilizzo
+  js/panes.js         colonne ridimensionabili
+  js/features.js      cerca e sostituisci, indice, evidenziatore, concentrazione, stampa, visore immagini
+  js/vault-extras.js  codici 2FA (TOTP, QR), generatore e controllo password, condivisione .scnote
+  js/merge.js         unione automatica a tre vie dei conflitti (per blocchi)
+  vendor/jsqr, hash-wasm   lettore QR (Apache 2.0) e Argon2id in WebAssembly (MIT)
   js/app.js           UI, editor, immagini, ricerca, auto-blocco, impostazioni
   sw.js               cache offline
   vendor/tesseract/   motore OCR WebAssembly + modelli ita/eng (Apache 2.0), caricati solo al primo uso
 ```
 
+## Aggiornamenti automatici (facoltativi)
+Le app desktop possono aggiornarsi da sole (tauri-plugin-updater). Ogni aggiornamento viene verificato con la tua chiave
+pubblica, quindi la funzione è attiva solo nelle build fatte con la tua chiave di firma degli aggiornamenti:
+1. Genera le chiavi una volta: `npx tauri signer generate -w ~/.tauri/secretclip.key` (conserva bene la chiave privata
+   e la sua password: se le perdi, gli utenti dovranno reinstallare a mano).
+2. Nel repository, *Settings → Secrets and variables → Actions*: secret `TAURI_SIGNING_PRIVATE_KEY` (contenuto della
+   chiave privata) e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; variabile `UPDATER_PUBKEY` (contenuto del file `.pub`);
+   variabile `UPDATER_ENDPOINT`, un indirizzo **pubblico** come `https://esempio.it/secretclip/latest-{{target}}.json`
+   (`{{target}}` diventa `windows`, `darwin` o `linux`).
+3. A ogni tag `v*` i workflow allegano alla release `latest-windows.json`, `latest-darwin.json`, `latest-linux.json` e i
+   file `.sig`. Il repository è privato, quindi l'app non può scaricare da lì: pubblica quei file e gli installer dove
+   punta `UPDATER_ENDPOINT` (per esempio il repository pubblico `secretclip-site`) e imposta la variabile
+   `UPDATER_DOWNLOAD_BASE` con l'indirizzo degli installer (predefinito: le release di GitHub).
+
+Senza queste impostazioni il pulsante *Impostazioni → App desktop → Cerca aggiornamenti* avvisa che non sono attivi.
+
 ## Limiti noti del prototipo
-- Le immagini sono incorporate nella nota: note con molte foto diventano pesanti da sincronizzare
-  (prossimo passo: allegati come file cifrati separati).
-- I conflitti si risolvono per nota intera (scegli una delle due versioni), senza unione automatica riga per riga.
+- I conflitti si uniscono blocco per blocco (paragrafo, elenco, tabella…): due modifiche diverse dentro lo stesso
+  paragrafo restano come due paragrafi, da sistemare a mano.
+- Gli allegati (immagini, PDF) sono cifrati solo con la chiave dell'archivio, non con la password di un quaderno protetto
+  (nelle note con password propria le immagini restano nella nota). Se togli un'immagine o un PDF da una nota, il file
+  cifrato resta nell'archivio finché la nota non viene eliminata definitivamente.
+- Con "scarica quando li apri", gli allegati mai aperti non sono disponibili offline.
+- Nell'app macOS la stampa non è supportata dalla webview di sistema (funziona nel browser e su Windows/Linux).
 - I promemoria notificano solo con SecretClip aperto (anche ridotto a icona); nessun server invia notifiche push.
-- Se togli un PDF da una nota, il file cifrato resta nell'archivio finché la nota non viene eliminata definitivamente.
 - Lo sblocco biometrico richiede il supporto PRF: Windows 11 aggiornato con Windows Hello, Android con Google Password Manager,
   Chrome/Edge recenti. Nell'app desktop dipende dalla versione di WebView2.
 - L'editor usa `contenteditable` + `execCommand`: va bene per un MVP, ma va sostituito.
-- PBKDF2 è nativo nel browser. Argon2id (via WASM) resiste meglio agli attacchi con GPU.
+- Le password delle singole note, dei quaderni e del testo cifrato usano ancora PBKDF2 (600k / 310k iterazioni); la password dell'archivio usa Argon2id.
 
 ## Roadmap
 **Fase 1: PWA (questo prototipo)**
-- [ ] Immagini come allegati cifrati separati (i PDF lo sono già) con caricamento on-demand
+- [x] Immagini come allegati cifrati separati con download su richiesta
 - [ ] Editor TipTap/ProseMirror (tabelle, evidenziatore, drag&drop dei blocchi)
-- [ ] Argon2id via WASM con migrazione trasparente dei vault esistenti
+- [x] Argon2id via WASM, migrazione con un clic degli archivi esistenti
+- [x] Cerca e sostituisci, indice, evidenziatore, concentrazione, stampa, selezione multipla, ordinamento, promemoria ricorrenti
+- [x] Codici 2FA (TOTP), generatore e controllo password, condivisione cifrata, unione automatica dei conflitti
 - [x] Tag, note fissate, cestino, modelli, collegamenti tra note, ricerca avanzata e ricerche salvate
 - [x] Cronologia delle versioni, conflitti affiancati, promemoria, quaderni annidati e protetti, testo cifrato
 - [x] Allegati PDF cifrati, tabelle, codice, formule, diagrammi, import/export, condivisione Android
@@ -342,11 +398,11 @@ web/                  l'app vera e propria (identica per desktop e web)
 
 **Fase 2: Desktop con Tauri** ✅ base pronta (login PKCE loopback, refresh token nel portachiavi, istanza singola)
 - [x] Scorciatoia globale "nota rapida"
-- [ ] Icona nella barra di sistema
-- [ ] Aggiornamenti automatici (tauri-plugin-updater, con firma)
+- [x] Icona nella barra di sistema
+- [x] Aggiornamenti automatici (tauri-plugin-updater, con firma): pronti, servono la tua chiave e un indirizzo pubblico
 - [ ] Firma del codice dell'exe (evita l'avviso SmartScreen)
 - [x] Build macOS (`.dmg` universale), release GitHub automatiche
-- [ ] Build Linux (stesso progetto)
+- [x] Build Linux (AppImage + .deb)
 
 **Fase 3: Android con Capacitor**
 - Stesso codice web impacchettato come app nativa.

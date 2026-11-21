@@ -12,7 +12,32 @@ before it touches the disk or the cloud (Google Drive or Microsoft OneDrive). Th
 ## Download
 Every `v*` tag (e.g. `v0.2.0`, created from GitHub → *Releases → Draft a new release*) builds both apps and attaches
 them to the release: `SecretClip_<version>_universal.dmg` (macOS), the Windows installer and `SecretClip-portable.exe`.
-Without a tag, *Actions → Build Windows / Build macOS → Run workflow* gives the same files as artifacts.
+Without a tag, *Actions → Build Windows / Build macOS / Build Linux → Run workflow* gives the same files as artifacts.
+Linux: `SecretClip_<version>_amd64.AppImage` and `.deb`.
+
+## What's new in 0.3.0
+- **Resizable columns**: drag the handle between sidebar, note list and editor (double-click = default width).
+- **Note list**: sort by modified/created date or title; **multiple selection** (Ctrl/⌘+click, Shift+click) to move,
+  tag, pin or trash several notes at once, also by dragging them onto a notebook.
+- **Editor**: find and replace (Ctrl+F / Ctrl+H, match case, whole word), **outline** of the headings,
+  **highlighter and text colour** (Ctrl+Shift+H), **focus mode** (Ctrl+Shift+F), **print / save as PDF** of a note
+  (Ctrl+P), full-screen **image viewer** (double-click an image: zoom, pan, ←/→).
+- **Recurring reminders**: every day, on weekdays, every week, month or year.
+- **2FA codes (TOTP)** inside notes (Insert → 2FA code): from the secret key, an `otpauth://` address or a
+  **QR code screenshot**; live code with countdown, click to copy. The key stays inside the encrypted note.
+- **Password generator** (characters, PIN, pronounceable words, with entropy) and **password check**: reused and weak
+  passwords written in the notes (`Password: …`, `PIN = …`), checked only in memory.
+- **Share a note as an encrypted file** (`.scnote`, AES-256-GCM, own password): import it from *Settings → Import*.
+- **Automatic merge of sync conflicts**: three-way, block by block, against the common version in the history.
+  If nothing collides the merge happens by itself; otherwise "⇄ Merge both versions" keeps both variants of the parts
+  changed on both devices.
+- **Images as separate encrypted attachments** (like PDFs): editing the text of a note no longer re-uploads its photos.
+  Older notes are converted the first time they are saved. Attachments can be **downloaded only when opened**
+  (*Settings → Cloud sync → Attachments*). In protected notes images stay inside the doubly encrypted content.
+- **Argon2id** (64 MiB, 3 passes, WebAssembly) for new vaults; existing vaults switch with one click in
+  *Settings → Security* (same password, notes not re-encrypted). **Update every device to 0.3 before switching.**
+- **Desktop**: icon in the system tray / menu bar (open, new note, lock, quit) and the option to keep SecretClip in the
+  tray when closing the window; **Linux build** (AppImage + .deb); ready for **automatic updates** (see below).
 
 ## What's new in 0.2.0
 - **New look "C1"**: unlock and first-run screens with a combination dial in the notebook colours: it spins while the
@@ -278,17 +303,24 @@ and add the URL to the authorized origins. On the phone, open the site and choos
 ```
 build-windows.ps1     Windows build with automatic installation of the prerequisites
 package.json          Tauri CLI (npm run dev / build)
-.github/workflows/    Windows build on GitHub Actions
+.github/workflows/    Windows, macOS and Linux builds on GitHub Actions
 src-tauri/            desktop app (Rust): config, icons, Google PKCE sign-in + keychain
   src/oauth.rs        sign-in Google / Microsoft (PKCE, keychain)
   src/lib.rs          Google, browser, clipboard, quick-note shortcut and language commands
   src/clipboard.rs    clipboard kept out of the history + conditional clearing (arboard)
   src/browsers.rs     detection of installed browsers (Windows registry, /Applications, PATH)
+  src/tray.rs         system tray icon, "stay in the tray" when closing
+  src/updates.rs      automatic updates (active only with the signing key)
   src/i18n.rs         language of native messages (tr / trf!)
   tauri.conf.json     window, NSIS bundle (English/Italian), identifier it.secretclip.app
 web/                  the app itself (identical for desktop and web)
   index.html          interface + CSP
   styles.css          responsive layout (3 columns on desktop, 1 on mobile), light/dark theme
+  js/panes.js         resizable columns
+  js/features.js      find & replace, outline, highlighter, focus mode, print, image viewer
+  js/vault-extras.js  2FA codes (TOTP, QR), password generator and check, .scnote sharing
+  js/merge.js         automatic three-way conflict merge (by blocks)
+  vendor/jsqr, hash-wasm   QR reader (Apache 2.0) and Argon2id in WebAssembly (MIT)
   js/app.js           UI, editor, images, search, auto-lock, settings
   js/i18n.js          interface language: T('Italian text') → translation, language selector
   js/i18n-en.js       English dictionary (key = Italian text)
@@ -316,22 +348,43 @@ web/                  the app itself (identical for desktop and web)
   vendor/pdfjs, katex, mermaid, hljs, fflate, marked   open source libraries, loaded only on first use
 ```
 
+## Automatic updates (optional)
+The desktop apps can update themselves (tauri-plugin-updater). Every update is verified with your public key, so
+it is active only in builds made with your update signing key:
+1. Generate the keys once: `npx tauri signer generate -w ~/.tauri/secretclip.key` (keep the private key and its
+   password safe: losing it means users must reinstall by hand).
+2. Repository *Settings → Secrets and variables → Actions*: secret `TAURI_SIGNING_PRIVATE_KEY` (content of the
+   private key) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; variable `UPDATER_PUBKEY` (content of the `.pub` file);
+   variable `UPDATER_ENDPOINT`, a **public** address such as `https://example.org/secretclip/latest-{{target}}.json`
+   (`{{target}}` becomes `windows`, `darwin` or `linux`).
+3. On each `v*` tag the workflows attach `latest-windows.json`, `latest-darwin.json`, `latest-linux.json` and the
+   `.sig` files to the release. The repository is private, so the app can't download from it: publish those files
+   and the installers where `UPDATER_ENDPOINT` points (e.g. the public `secretclip-site` repository), and set the
+   variable `UPDATER_DOWNLOAD_BASE` to the address of the installers (default: the GitHub releases).
+
+Without these settings the button *Settings → Desktop app → Check for updates* says updates are not active.
+
 ## Known limitations of the prototype
-- Images are embedded in the note: notes with many photos become heavy to sync
-  (next step: images as separate encrypted files, like PDFs already are).
-- Conflicts are resolved per whole note (you pick one of the two versions), with no automatic line-by-line merge.
+- Conflicts are merged block by block (paragraph, list, table…): two different changes inside the same paragraph
+  are kept as two paragraphs, to be tidied up by hand.
+- Attachments (images, PDFs) are encrypted with the vault key only, not with the password of a protected notebook
+  (in notes with their own password images stay inside the note). Removing an image or PDF from a note leaves its
+  encrypted file in the vault until the note is permanently deleted.
+- With "download when opened", attachments not opened yet are not available offline.
+- Printing from the macOS app is not supported by the system webview (it works in the browser and on Windows/Linux).
 - Reminders notify only with SecretClip open (even minimised); no server sends push notifications.
-- If you remove a PDF from a note, the encrypted file stays in the vault until the note is permanently deleted.
 - Biometric unlock needs PRF support: up-to-date Windows 11 with Windows Hello, Android with Google Password Manager,
   recent Chrome/Edge. In the desktop app it depends on the WebView2 version.
 - The editor uses `contenteditable` + `execCommand`: fine for an MVP, but it should be replaced.
-- PBKDF2 is native in the browser. Argon2id (via WASM) resists GPU attacks better.
+- Passwords of single notes, notebooks and encrypted text still use PBKDF2 (600k / 310k iterations); the vault password uses Argon2id.
 
 ## Roadmap
 **Phase 1: PWA (this prototype)**
-- [ ] Images as separate encrypted attachments (PDFs already are) with on-demand loading
+- [x] Images as separate encrypted attachments with on-demand loading
 - [ ] TipTap/ProseMirror editor (tables, highlighter, block drag & drop)
-- [ ] Argon2id via WASM with transparent migration of existing vaults
+- [x] Argon2id via WASM, one-click migration of existing vaults
+- [x] Find & replace, outline, highlighter, focus mode, print, multiple selection, sorting, recurring reminders
+- [x] 2FA codes (TOTP), password generator and check, encrypted note sharing, automatic conflict merge
 - [x] Tags, pinned notes, trash, templates, links between notes, advanced search and saved searches
 - [x] Version history, side-by-side conflicts, reminders, nested and protected notebooks, encrypted text
 - [x] Encrypted PDF attachments, tables, code, formulas, diagrams, import/export, Android sharing
@@ -341,11 +394,11 @@ web/                  the app itself (identical for desktop and web)
 
 **Phase 2: Desktop with Tauri** ✅ base ready (loopback PKCE sign-in, refresh token in the keychain, single instance)
 - [x] Global "quick note" shortcut
-- [ ] System tray icon
-- [ ] Automatic updates (tauri-plugin-updater, signed)
+- [x] System tray icon
+- [x] Automatic updates (tauri-plugin-updater, signed): ready, needs your signing key and a public address
 - [ ] Code signing of the exe (avoids the SmartScreen warning)
 - [x] macOS build (universal `.dmg`), automatic GitHub releases
-- [ ] Linux build (same project)
+- [x] Linux build (AppImage + .deb)
 
 **Phase 3: Android with Capacitor**
 - Same web code packaged as a native app.

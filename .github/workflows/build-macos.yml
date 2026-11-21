@@ -34,8 +34,31 @@ jobs:
           workspaces: src-tauri
 
       - run: npm install --no-audit --no-fund
-      - run: npx tauri build --target universal-apple-darwin --bundles app,dmg
+
+      # Automatic updates: active only if the update signing key is configured
+      # (secret TAURI_SIGNING_PRIVATE_KEY [+ TAURI_SIGNING_PRIVATE_KEY_PASSWORD], variables UPDATER_PUBKEY and UPDATER_ENDPOINT).
+      - name: Updater configuration
+        id: upd
+        shell: bash
         env:
+          PUBKEY: ${{ vars.UPDATER_PUBKEY }}
+          ENDPOINT: ${{ vars.UPDATER_ENDPOINT }}
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          if [ -n "$PUBKEY" ] && [ -n "$ENDPOINT" ] && [ "$HAS_KEY" = "true" ]; then
+            node -e 'require("fs").writeFileSync("updater.conf.json", JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:process.env.PUBKEY,endpoints:[process.env.ENDPOINT]}}}))'
+            echo "args=--config updater.conf.json" >> "$GITHUB_OUTPUT"
+            echo "on=1" >> "$GITHUB_OUTPUT"
+            echo "Automatic updates: ON ($ENDPOINT)"
+          else
+            echo "Automatic updates: off (signing key / UPDATER_PUBKEY / UPDATER_ENDPOINT not set)"
+          fi
+
+      - run: npx tauri build --target universal-apple-darwin --bundles app,dmg ${{ steps.upd.outputs.args }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
           # Google OAuth "Desktop app" client embedded in the app (repo Settings -> Secrets and variables -> Actions;
           # read from Secrets, or from Variables with the same names).
           # If missing, the app falls back to asking for the Client ID in its settings.
@@ -63,3 +86,12 @@ jobs:
         run: |
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "SecretClip $TAG" --generate-notes || true
           gh release upload "$TAG" src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg --clobber
+          # automatic updates: the .app.tar.gz archive, its signature and the latest-darwin.json manifest
+          if [ "${{ steps.upd.outputs.on }}" = "1" ]; then
+            D=src-tauri/target/universal-apple-darwin/release/bundle/macos
+            cp "$D/SecretClip.app.tar.gz" SecretClip_universal.app.tar.gz
+            cp "$D/SecretClip.app.tar.gz.sig" SecretClip_universal.app.tar.gz.sig
+            BASE="${{ vars.UPDATER_DOWNLOAD_BASE || format('https://github.com/{0}/releases/download', github.repository) }}"
+            node scripts/updater-json.mjs "${TAG#v}" darwin-x86_64,darwin-aarch64 "$BASE/$TAG/SecretClip_universal.app.tar.gz" SecretClip_universal.app.tar.gz.sig latest-darwin.json
+            gh release upload "$TAG" SecretClip_universal.app.tar.gz SecretClip_universal.app.tar.gz.sig latest-darwin.json --clobber
+          fi

@@ -1,0 +1,99 @@
+# Builds SecretClip for Linux on GitHub.
+# Start: Actions tab -> "Build Linux" -> Run workflow, or push a v* tag.
+# Result: "SecretClip-linux" artifact with an AppImage (runs on most distributions) and a .deb (Debian/Ubuntu).
+# On a v* tag both files are also attached to the GitHub Release for that tag.
+# Sign-in tokens go to the Secret Service keyring (GNOME Keyring / KWallet).
+name: Build Linux
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    # 22.04: the AppImage then also runs on older distributions (glibc 2.35)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: System libraries (WebKitGTK, tray, keyring)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev libxdo-dev patchelf
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm install --no-audit --no-fund
+
+      # Automatic updates: active only if the update signing key is configured
+      # (secret TAURI_SIGNING_PRIVATE_KEY [+ TAURI_SIGNING_PRIVATE_KEY_PASSWORD], variables UPDATER_PUBKEY and UPDATER_ENDPOINT).
+      - name: Updater configuration
+        id: upd
+        shell: bash
+        env:
+          PUBKEY: ${{ vars.UPDATER_PUBKEY }}
+          ENDPOINT: ${{ vars.UPDATER_ENDPOINT }}
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          if [ -n "$PUBKEY" ] && [ -n "$ENDPOINT" ] && [ "$HAS_KEY" = "true" ]; then
+            node -e 'require("fs").writeFileSync("updater.conf.json", JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater:{pubkey:process.env.PUBKEY,endpoints:[process.env.ENDPOINT]}}}))'
+            echo "args=--config updater.conf.json" >> "$GITHUB_OUTPUT"
+            echo "on=1" >> "$GITHUB_OUTPUT"
+            echo "Automatic updates: ON ($ENDPOINT)"
+          else
+            echo "Automatic updates: off (signing key / UPDATER_PUBKEY / UPDATER_ENDPOINT not set)"
+          fi
+
+      - run: npm run build -- --bundles appimage,deb ${{ steps.upd.outputs.args }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+          # Google OAuth "Desktop app" client embedded in the app (repo Settings -> Secrets and variables -> Actions;
+          # read from Secrets, or from Variables with the same names).
+          # If missing, the app falls back to asking for the Client ID in its settings.
+          SECRETCLIP_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID || vars.GOOGLE_CLIENT_ID }}
+          SECRETCLIP_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET || vars.GOOGLE_CLIENT_SECRET }}
+          # Microsoft OneDrive (public client, no secret): Application (client) ID of the app registration.
+          # MS_TENANT: common (default, personal + Microsoft 365), consumers, organizations or a tenant id/domain.
+          # MS_SCOPE: Files.ReadWrite.AppFolder (default) or Files.ReadWrite.
+          SECRETCLIP_MS_CLIENT_ID: ${{ secrets.MS_CLIENT_ID || vars.MS_CLIENT_ID }}
+          SECRETCLIP_MS_TENANT: ${{ vars.MS_TENANT }}
+          SECRETCLIP_MS_SCOPE: ${{ vars.MS_SCOPE }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SecretClip-linux
+          path: |
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/deb/*.deb
+
+      # On a v* tag: attach AppImage and .deb to the GitHub Release (created if missing).
+      - name: Publish to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "SecretClip $TAG" --generate-notes || true
+          gh release upload "$TAG" src-tauri/target/release/bundle/appimage/*.AppImage src-tauri/target/release/bundle/deb/*.deb --clobber
+          # automatic updates (AppImage only): signature + latest-linux.json manifest
+          if [ "${{ steps.upd.outputs.on }}" = "1" ]; then
+            APP=$(ls src-tauri/target/release/bundle/appimage/*.AppImage | head -1)
+            BASE="${{ vars.UPDATER_DOWNLOAD_BASE || format('https://github.com/{0}/releases/download', github.repository) }}"
+            node scripts/updater-json.mjs "${TAG#v}" linux-x86_64 "$BASE/$TAG/$(basename "$APP")" "$APP.sig" latest-linux.json
+            gh release upload "$TAG" "$APP.sig" latest-linux.json --clobber
+          fi

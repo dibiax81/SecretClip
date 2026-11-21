@@ -301,6 +301,19 @@
         <label>Scorciatoia globale (funziona anche con SecretClip in secondo piano; vuoto = disattivata)
           <input type="text" id="quick-key" placeholder="Ctrl+Alt+N" autocomplete="off"></label>
       </fieldset>
+      <fieldset class="desktop-only">
+        <legend>App desktop</legend>
+        <label>Quando chiudi la finestra
+          <select id="close-tray">
+            <option value="0">Esci da SecretClip</option>
+            <option value="1">Resta nella barra di sistema (i promemoria continuano ad arrivare)</option>
+          </select>
+        </label>
+        <div class="row" id="update-row">
+          <button type="button" id="btn-update" class="secondary">Cerca aggiornamenti</button>
+          <span class="muted small-text" id="update-status"></span>
+        </div>
+      </fieldset>
       <fieldset>
         <legend>Backup, import ed export</legend>
         <div class="row">

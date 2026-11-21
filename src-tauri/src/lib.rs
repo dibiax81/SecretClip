@@ -14,13 +14,18 @@
 //! This way the token renews itself and Google consent is given only once.
 //!
 //! Also: clipboard kept out of the history with automatic clearing (`clipboard.rs`),
-//! global shortcut for the quick note (default Ctrl+Alt+N), reminder notifications
-//! and native messages in the interface language (`i18n.rs`).
+//! global shortcut for the quick note (default Ctrl+Alt+N), reminder notifications,
+//! icon in the system tray / menu bar (`tray.rs`), automatic updates (only in builds
+//! signed with an update key) and native messages in the interface language (`i18n.rs`).
 
 mod browsers;
 mod clipboard;
 mod i18n;
 mod oauth;
+#[cfg(desktop)]
+mod tray;
+#[cfg(desktop)]
+mod updates;
 
 
 use serde::Serialize;
@@ -147,7 +152,7 @@ async fn clipboard_clear_if(expected: String) -> Result<bool, String> {
 }
 
 /// Brings the main window to the foreground.
-fn focus_main<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+pub(crate) fn focus_main<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();
@@ -179,8 +184,45 @@ fn set_quick_shortcut(_accel: String) -> Result<(), String> {
 
 /// Language of native messages ("it" or "en"), set by the interface at startup.
 #[tauri::command]
-fn set_lang(lang: String) {
+fn set_lang(app: tauri::AppHandle, lang: String) {
     i18n::set(&lang);
+    #[cfg(desktop)]
+    tray::refresh(&app);
+    #[cfg(not(desktop))]
+    let _ = app;
+}
+
+/// "Keep in the tray when closing" (setting of the interface).
+#[tauri::command]
+fn set_close_to_tray(on: bool) {
+    #[cfg(desktop)]
+    tray::set_close_to_tray(on);
+    #[cfg(not(desktop))]
+    let _ = on;
+}
+
+/// Checks for a new version. Ok(None) = up to date; Err("NOT_CONFIGURED") = build without updates.
+#[tauri::command]
+async fn update_check(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    #[cfg(desktop)]
+    return updates::check(&app).await;
+    #[cfg(not(desktop))]
+    {
+        let _ = app;
+        Err("NOT_CONFIGURED".into())
+    }
+}
+
+/// Downloads and installs the new version, then restarts the app.
+#[tauri::command]
+async fn update_install(app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(desktop)]
+    return updates::install(&app).await;
+    #[cfg(not(desktop))]
+    {
+        let _ = app;
+        Err("NOT_CONFIGURED".into())
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -210,6 +252,27 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .setup(|app| {
+            #[cfg(desktop)]
+            {
+                tray::create(app.handle())?;
+                updates::init(app.handle())?;
+            }
+            let _ = app;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // "keep in the tray": closing the window only hides it (reminders keep working)
+            #[cfg(desktop)]
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" && tray::close_to_tray() {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+            #[cfg(not(desktop))]
+            let _ = (window, event);
+        })
         .invoke_handler(tauri::generate_handler![
             google_builtin_client,
             google_login,
@@ -224,7 +287,10 @@ pub fn run() {
             clipboard_set,
             clipboard_clear_if,
             set_quick_shortcut,
-            set_lang
+            set_lang,
+            set_close_to_tray,
+            update_check,
+            update_install
         ])
         .run(tauri::generate_context!())
         .expect("error while starting SecretClip");
