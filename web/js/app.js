@@ -23,6 +23,7 @@ import { initPanes } from './panes.js';
 import { initFeatures } from './features.js';
 import { initVaultExtras } from './vault-extras.js';
 import { mergeHtml, pick3 } from './merge.js';
+import { initPaste } from './paste.js';
 
 /* ---------- theme (light / dark / automatic) and platform ---------- */
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -86,7 +87,8 @@ const settings = {
   // A Google client embedded in the build wins over the one typed in the settings.
   get clientId() { return drive.builtinClient?.clientId || localStorage.getItem('sc.clientId') || ''; },
   set clientId(v) { localStorage.setItem('sc.clientId', v.trim()); },
-  get autolock() { return Number(localStorage.getItem('sc.autolock') || 5); },
+  /** minutes of inactivity before locking; 0 = never */
+  get autolock() { const v = localStorage.getItem('sc.autolock'); return v == null ? 5 : Number(v); },
   set autolock(v) { localStorage.setItem('sc.autolock', String(v)); },
   get driveLinked() { return localStorage.getItem('sc.driveLinked') === '1'; },
   set driveLinked(v) { localStorage.setItem('sc.driveLinked', v ? '1' : '0'); },
@@ -128,7 +130,8 @@ function show(name) {
   if (name === 'lock') {
     setDial($('#lock-dial'), '');
     const m = settings.autolock;
-    $('#lock-foot').textContent = m === 1 ? T('Cifrato sul dispositivo · blocco automatico dopo 1 minuto')
+    $('#lock-foot').textContent = m === 0 ? T('Cifrato sul dispositivo · blocco automatico per inattività disattivato')
+      : m === 1 ? T('Cifrato sul dispositivo · blocco automatico dopo 1 minuto')
       : T('Cifrato sul dispositivo · blocco automatico dopo {0} minuti', m);
   } else if (name === 'setup') setDial($('#setup-dial'), '');
 }
@@ -504,7 +507,7 @@ for (const ev of ['mousemove', 'keydown', 'touchstart', 'scroll', 'click']) {
   document.addEventListener(ev, () => { state.lastActivity = Date.now(); }, { passive: true, capture: true });
 }
 setInterval(() => {
-  if (state.key && Date.now() - state.lastActivity > settings.autolock * 60_000) lock();
+  if (state.key && settings.autolock > 0 && Date.now() - state.lastActivity > settings.autolock * 60_000) lock();
   if (state.key && state.hiddenAt && settings.lockHide >= 0 && Date.now() - state.hiddenAt >= settings.lockHide * 1000) lock();
 }, 10_000);
 
@@ -1477,6 +1480,7 @@ function editorHTML() {
   clone.querySelectorAll('.img-sel, .ocr-pending, .ocr-busy, .blk-sel, .broken, .trashed').forEach(e => e.classList.remove('img-sel', 'ocr-pending', 'ocr-busy', 'blk-sel', 'broken', 'trashed'));
   clone.querySelectorAll('[class=""]').forEach(e => e.removeAttribute('class'));
   clone.querySelectorAll('a[title]').forEach(a => a.removeAttribute('title'));
+  clone.querySelectorAll('.pm-caret').forEach(m => m.remove()); // marker of the "paste as" bar
   clone.querySelectorAll('img[data-att]').forEach(i => { i.removeAttribute('src'); i.classList.remove('img-missing'); if (!i.className) i.removeAttribute('class'); });
   return clone.innerHTML;
 }
@@ -2045,6 +2049,9 @@ $('#file-ocr').addEventListener('change', async e => {
   e.target.value = '';
 });
 
+const pasteCtl = initPaste({
+  editor, sanitize, onChange: () => scheduleSave(), linkify, renderEmbeds: () => embeds.render(), snapshot: () => blocks.snapshot(),
+});
 editor.addEventListener('paste', async e => {
   const files = [...(e.clipboardData?.files || [])];
   if (files.some(f => f.type === 'application/pdf')) {
@@ -2058,12 +2065,8 @@ editor.addEventListener('paste', async e => {
     await insertImages(files);
     return;
   }
-  const html = e.clipboardData?.getData('text/html');
-  if (html) {
-    e.preventDefault();
-    document.execCommand('insertHTML', false, sanitize(html));
-  }
-  // pasted text: addresses become links right away
+  // text: keeps the formatting, with the "paste as" bar (see paste.js)
+  if (pasteCtl.handle(e)) return;
   setTimeout(() => { if (linkify(editor, { force: true })) scheduleSave(); }, 0);
 });
 editor.addEventListener('dragover', e => e.preventDefault());
@@ -2167,7 +2170,10 @@ $('#btn-settings').addEventListener('click', () => {
   $('#ms-tenant').placeholder = onedrive.builtinClient?.tenant || onedrive.DEFAULT_TENANT;
   $('#ms-scope').value = settings.msScope;
   showCloudFields();
-  $('#autolock').value = settings.autolock;
+  const al = $('#autolock');
+  if (![...al.options].some(o => Number(o.value) === settings.autolock)) al.append(new Option(Tp(settings.autolock, '{0} minuto', '{0} minuti'), settings.autolock));
+  al.value = String(settings.autolock);
+  $('#autolock-warn').hidden = settings.autolock !== 0;
   $('#lock-hide').value = String(settings.lockHide);
   $('#lazy-att').value = settings.lazyAtt ? '1' : '0';
   $('#clip-secs').value = settings.clipSecs;
@@ -2208,7 +2214,12 @@ $('#cloud-provider').addEventListener('change', async e => {
   smsg(T('Servizio cambiato in {0}: premi “Collega” e l\'archivio verrà copiato lì. I file sul servizio precedente restano dove sono.', cloud.label()));
 });
 $('#client-secret').addEventListener('change', e => { settings.clientSecret = e.target.value; });
-$('#autolock').addEventListener('change', e => { settings.autolock = Math.max(1, Math.min(120, Number(e.target.value) || 5)); });
+$('#autolock').addEventListener('change', e => {
+  const v = Number(e.target.value);
+  settings.autolock = Number.isFinite(v) ? Math.max(0, Math.min(1440, v)) : 5;
+  $('#autolock-warn').hidden = settings.autolock !== 0;
+  state.lastActivity = Date.now();
+});
 $('#lock-hide').addEventListener('change', e => { settings.lockHide = Number(e.target.value); });
 $('#lazy-att').addEventListener('change', e => { settings.lazyAtt = e.target.value === '1'; if (!settings.lazyAtt) scheduleSync(); });
 $('#clip-secs').addEventListener('change', e => {

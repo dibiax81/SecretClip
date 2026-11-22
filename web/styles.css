@@ -914,3 +914,17 @@ button.icon.on { color: var(--accent); background: var(--accent-soft); }
 .pwcheck-sum { font-size: 13px; color: var(--muted); margin: 0 0 4px; }
 .pwcheck button.linkish { font-size: 13px; color: var(--accent); }
 .editor img.img-missing { min-height: 90px; min-width: 200px; background: var(--panel-2); border: 1px dashed var(--line-2); color: var(--muted); font-size: 12.5px; padding: 8px; }
+
+/* ---------- "paste as" bar ---------- */
+.paste-bar { position: fixed; z-index: 70; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 12px;
+  background: var(--panel); box-shadow: 0 8px 28px rgba(0,0,0,.18), 0 0 0 1px var(--line); font-size: 12.5px; animation: pb-in .12s ease-out; }
+.paste-bar[hidden] { display: none; }
+.paste-lab { color: var(--muted); padding: 0 6px 0 8px; font-weight: 600; }
+.paste-bar button { border: none; background: transparent; color: var(--fg-2); height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.paste-bar button:hover { background: var(--panel-2); color: var(--fg); }
+.paste-bar button.on { background: var(--accent); color: var(--accent-fg, #fff); }
+.paste-bar button[hidden] { display: none; }
+.paste-bar .paste-x { color: var(--muted); padding: 0 8px; }
+@keyframes pb-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.editor .pm-caret { display: none; }
+.warn-text { color: var(--danger) !important; }

@@ -23,6 +23,8 @@ Linux: `SecretClip_<version>_amd64.AppImage` and `.deb`.
   **highlighter and text colour** (Ctrl+Shift+H), **focus mode** (Ctrl+Shift+F), **print / save as PDF** of a note
   (Ctrl+P), full-screen **image viewer** (double-click an image: zoom, pan, ←/→).
 - **Recurring reminders**: every day, on weekdays, every week, month or year.
+- **Paste keeping the formatting**: bold, colours, highlights, lists and tables from Word, Outlook and web pages; code from VS Code becomes a code block. After each paste a *Paste as: Formatted · Plain text · Snippet* bar appears (Ctrl+Shift+V = plain text). Copying from SecretClip keeps colours and code blocks in Word/Outlook too.
+- **Auto-lock** picked from a list (1 minute … 4 hours) or **Never**.
 - **2FA codes (TOTP)** inside notes (Insert → 2FA code): from the secret key, an `otpauth://` address or a
   **QR code screenshot**; live code with countdown, click to copy. The key stays inside the encrypted note.
 - **Password generator** (characters, PIN, pronounceable words, with entropy) and **password check**: reused and weak

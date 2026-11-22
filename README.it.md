@@ -23,6 +23,8 @@ Linux: `SecretClip_<versione>_amd64.AppImage` e `.deb`.
   **evidenziatore e colore del testo** (Ctrl+Shift+H), **modalità concentrazione** (Ctrl+Shift+F), **stampa / salva in
   PDF** della nota (Ctrl+P), **visore immagini** a tutto schermo (doppio clic: zoom, spostamento, ←/→).
 - **Promemoria ricorrenti**: ogni giorno, nei giorni feriali, ogni settimana, mese o anno.
+- **Incolla mantenendo la formattazione**: grassetto, colori, evidenziato, elenchi e tabelle da Word, Outlook e pagine web; il codice da VS Code diventa un blocco di codice. Dopo ogni incolla compare la barra *Incolla come: Formattato · Solo testo · Snippet* (Ctrl+Shift+V = solo testo). Copiando da SecretClip, colori e blocchi di codice restano anche in Word/Outlook.
+- **Blocco automatico** scelto da un elenco (1 minuto … 4 ore) oppure **Mai**.
 - **Codici 2FA (TOTP)** dentro le note (Inserisci → Codice 2FA): dalla chiave segreta, da un indirizzo `otpauth://` o
   da uno **screenshot del codice QR**; codice aggiornato con conto alla rovescia, clic per copiarlo. La chiave resta
   dentro la nota cifrata.

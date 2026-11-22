@@ -12,6 +12,7 @@
 
 
 import { t as T } from './i18n.js';
+import { portableHtml } from './paste.js';
 export function initSecureClipboard({ root, isDesktop, invoke, getSeconds, toast }) {
   let last = null;   // text copied from SecretClip, only in RAM
   let timer = null;
@@ -29,7 +30,8 @@ export function initSecureClipboard({ root, isDesktop, invoke, getSeconds, toast
     for (let i = 0; i < sel.rangeCount; i++) box.append(sel.getRangeAt(i).cloneContents());
     // remove the temporary interface states
     box.querySelectorAll('.blk-sel, .img-sel, .broken, .trashed').forEach(e => e.classList.remove('blk-sel', 'img-sel', 'broken', 'trashed'));
-    return { text: sel.toString(), html: box.innerHTML, field: null };
+    // colours, highlights and code blocks as inline styles: they keep their look in Word, Outlook, Gmail…
+    return { text: sel.toString(), html: portableHtml(box.innerHTML), field: null };
   }
 
   function arm(text) {
@@ -72,6 +74,13 @@ export function initSecureClipboard({ root, isDesktop, invoke, getSeconds, toast
           p.field.dispatchEvent(new Event('input', { bubbles: true }));
         } else document.execCommand('delete');
       }
+    }
+    else if (p.html) {
+      // web: our clipboard content (with the portable formatting) instead of the browser's
+      e.preventDefault();
+      e.clipboardData.setData('text/plain', p.text);
+      e.clipboardData.setData('text/html', p.html);
+      if (cut) document.execCommand('delete');
     }
     arm(p.text);
   }

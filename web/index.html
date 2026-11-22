@@ -268,7 +268,21 @@
       </fieldset>
       <fieldset>
         <legend>Sicurezza</legend>
-        <label>Blocco automatico dopo (minuti di inattività)<input type="number" id="autolock" min="1" max="120" value="5"></label>
+        <label>Blocco automatico per inattività
+          <select id="autolock">
+            <option value="1">Dopo 1 minuto</option>
+            <option value="2">Dopo 2 minuti</option>
+            <option value="5">Dopo 5 minuti</option>
+            <option value="10">Dopo 10 minuti</option>
+            <option value="15">Dopo 15 minuti</option>
+            <option value="30">Dopo 30 minuti</option>
+            <option value="60">Dopo 1 ora</option>
+            <option value="120">Dopo 2 ore</option>
+            <option value="240">Dopo 4 ore</option>
+            <option value="0">Mai</option>
+          </select>
+        </label>
+        <p class="muted small-text warn-text" id="autolock-warn" hidden>Senza blocco automatico le note restano leggibili da chiunque usi il dispositivo finché non premi il lucchetto. Il blocco quando l'app va in background (qui sotto) resta attivo se impostato.</p>
         <label>Blocca quando l'app va in secondo piano (ridotta a icona, cambio app o scheda)
           <select id="lock-hide">
             <option value="-1">Mai</option>
@@ -361,6 +375,15 @@
   </dialog>
 
   <div id="toast" class="toast" hidden></div>
+
+  <!-- "Paste as" bar, shown after pasting text -->
+  <div id="paste-bar" class="paste-bar" hidden>
+    <span class="paste-lab">Incolla come</span>
+    <button type="button" data-mode="original" title="Mantiene grassetto, colori, elenchi, tabelle">Formattato</button>
+    <button type="button" data-mode="plain" title="Solo il testo (Ctrl+Shift+V)">Solo testo</button>
+    <button type="button" data-mode="code" title="Blocco di codice: spazi e righe restano identici">Snippet</button>
+    <button type="button" class="paste-x" title="Chiudi">✕</button>
+  </div>
 
   <!-- Highlighter / text colour popover -->
   <div id="color-pop" class="ctx-menu color-pop" hidden></div>
