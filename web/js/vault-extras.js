@@ -445,13 +445,14 @@ export function initVaultExtras(ctx) {
   async function exportShared(n, html) {
     const doc = new DOMParser().parseFromString(await ctx.inlineAttImages(html), 'text/html');
     const attachments = [];
-    for (const blk of [...doc.querySelectorAll('.pdf-att[data-att]')]) {
+    for (const blk of [...doc.querySelectorAll('.pdf-att[data-att], .audio-att[data-att]')]) {
       const id = blk.getAttribute('data-att');
       try {
         const bytes = await ctx.loadAttachment(id);
         const meta = ctx.getItem(id) || {};
         const ref = 'r' + attachments.length;
-        attachments.push({ ref, name: meta.name || blk.getAttribute('data-name') || 'file.pdf', mime: meta.mime || 'application/pdf', data: C.toB64(bytes) });
+        const audio = blk.classList.contains('audio-att');
+        attachments.push({ ref, name: meta.name || blk.getAttribute('data-name') || (audio ? 'audio.webm' : 'file.pdf'), mime: meta.mime || (audio ? blk.getAttribute('data-mime') || 'audio/webm' : 'application/pdf'), data: C.toB64(bytes) });
         blk.removeAttribute('data-att'); blk.setAttribute('data-att-ref', ref);
       } catch { blk.remove(); }
     }

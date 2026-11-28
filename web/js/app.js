@@ -31,6 +31,7 @@ import { initRecovery } from './recovery.js';
 import { initViews } from './views.js';
 import { initMedia } from './media.js';
 import { initTargets } from './targets.js';
+import { initAudio } from './audio.js';
 
 /* ---------- theme (light / dark / automatic) and platform ---------- */
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -180,7 +181,7 @@ const ALLOWED = new Set(['P','DIV','BR','SPAN','B','STRONG','I','EM','U','S','ST
 const DROP = new Set(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','LINK','META','SVG','MATH','FORM','INPUT','BUTTON',
   'TEXTAREA','SELECT','NOSCRIPT','TEMPLATE','VIDEO','AUDIO','CANVAS','FRAME','FRAMESET','BASE']);
 const SAFE_CLASSES = new Set(['checklist', 'checked', 'ocr-text', 'note-link', 'math', 'math-block', 'mermaid-block',
-  'secret', 'pdf-att', 'pdf-thumb', 'pdf-name', 'pdf-meta', 'totp',
+  'secret', 'pdf-att', 'pdf-thumb', 'pdf-name', 'pdf-meta', 'totp', 'audio-att',
   // highlighter (<mark>) and text colour (<span>), see features.js
   'hl-yellow', 'hl-green', 'hl-blue', 'hl-pink', 'hl-orange', 'tc-red', 'tc-orange', 'tc-green', 'tc-blue', 'tc-purple', 'tc-gray']);
 const ATT_ID_RE = /^a-[0-9a-f]{24}$/;
@@ -207,6 +208,8 @@ function cleanNode(node) {
       else if (n === 'data-totp' && tag === 'DIV') keep = v.length <= 2000 && (/^otpauth:\/\/totp\//i.test(v) || /^[A-Z2-7=\s]+$/i.test(v));
       else if (n === 'data-label' && tag === 'DIV') keep = v.length <= 120;
       else if ((n === 'data-name' || n === 'data-size' || n === 'data-pages') && tag === 'DIV') keep = v.length <= 300;
+      else if (n === 'data-dur' && tag === 'DIV') keep = /^\d{1,6}$/.test(v);
+      else if (n === 'data-mime' && tag === 'DIV') keep = /^audio\/[\w.+-]{1,40}$/.test(v);
       else if (n === 'data-ocr' && tag === 'DIV') { if (v.length > 200000) child.setAttribute(attr.name, v.slice(0, 200000)); keep = true; }
       else if (n === 'class') {
         const cls = v.split(/\s+/).filter(c => SAFE_CLASSES.has(c));
@@ -1167,6 +1170,7 @@ async function openNoteInner(id) {
   blocks.normalize();
   embeds.render();                   // formulas, diagrams, highlighted code, PDFs
   vault.render();                    // 2FA codes
+  for (const f of ext.onNoteRender || []) f(); // audio notes…
   linkify(editor, { force: true }); // addresses in notes written before this feature
   noteLinks.refresh();               // updated titles and links to deleted notes
   renderBacklinks(n);
@@ -1610,6 +1614,7 @@ function editorHTML() {
   const clone = $('#editor').cloneNode(true);
   embeds.strip(clone);
   vault.strip(clone);
+  for (const f of ext.strips || []) f(clone);
   clone.querySelectorAll('.img-sel, .ocr-pending, .ocr-busy, .blk-sel, .broken, .trashed').forEach(e => e.classList.remove('img-sel', 'ocr-pending', 'ocr-busy', 'blk-sel', 'broken', 'trashed'));
   clone.querySelectorAll('[class=""]').forEach(e => e.removeAttribute('class'));
   clone.querySelectorAll('a[title]').forEach(a => a.removeAttribute('title'));
@@ -3212,6 +3217,13 @@ async function importFiles(files) {
       nb2.removeAttribute('contenteditable');
       blk.replaceWith(doc.importNode(nb2, true));
     }
+    // audio notes shared in a .scnote: the recording becomes an attachment of the new note again
+    for (const blk of [...doc.querySelectorAll('.audio-att[data-att-ref]')]) {
+      const att = src.attachments.find(x => x.ref === blk.getAttribute('data-att-ref'));
+      if (!att) { blk.remove(); continue; }
+      blk.setAttribute('data-att', await storeAttachment(id, att.name, att.mime, att.bytes));
+      blk.removeAttribute('data-att-ref');
+    }
     const html = sanitize(doc.body.innerHTML);
     const note = { id, type: 'note', title: src.title || '', html, tags: src.tags || [], notebookId: nbId,
       createdAt: src.createdAt || Date.now(), importedAt: Date.now() };
@@ -3434,7 +3446,7 @@ const api = {
   onUnlock: f => (ext.onUnlock ||= []).push(f),
   addInsertItems: f => (ext.insertItems ||= []).push(f),
   settingsBox: () => $('#dlg-settings form'),
-  afterUnlock: () => afterUnlock(), smsg: t => smsg(t), ext, restoreFrom: p => restoreFrom(p), cloud, filestore, updateSyncStatus: t => updateSyncStatus(t), indexImages: (id, imgs) => indexImages(id, imgs), selectedImage: () => selectedImg, moveNote, nbColor, inlineAttImages, showAttImages, purgeNote, renderNoteBanners, conflictCopies,
+  afterUnlock: () => afterUnlock(), smsg: t => smsg(t), ext, renderExtras: () => { for (const f of ext.onNoteRender || []) f(); }, restoreFrom: p => restoreFrom(p), cloud, filestore, updateSyncStatus: t => updateSyncStatus(t), indexImages: (id, imgs) => indexImages(id, imgs), selectedImage: () => selectedImg, moveNote, nbColor, inlineAttImages, showAttImages, purgeNote, renderNoteBanners, conflictCopies,
   commands: () => [
     { label: 'Nuova nota', icon: 'plus', keys: 'Ctrl+Alt+N', run: () => newNote(), alias: 'new note crea' },
     { label: 'Nuova nota da un modello…', icon: 'files', run: () => openNewMenu(), alias: 'template' },
@@ -3474,5 +3486,6 @@ ext.recovery = initRecovery(api);
 ext.views = initViews(api);
 ext.media = initMedia(api);
 ext.targets = initTargets(api);
+ext.audio = initAudio(api);
 
 init();

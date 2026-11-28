@@ -412,7 +412,7 @@ export function initViews(api) {
         api.blocks.snapshot();
         api.editor.innerHTML = html;
         await api.showAttImages();
-        api.blocks.normalize(); api.embeds.render(); api.vault.render();
+        api.blocks.normalize(); api.embeds.render(); api.vault.render(); api.renderExtras();
         api.scheduleSave();
       } else {
         try { await api.setNoteHtml(id, html); } catch (ex) { toast(ex.message, 5000); }
