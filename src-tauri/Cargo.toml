@@ -25,6 +25,12 @@ rand = "0.8"
 url = "2"
 keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native"] }
 arboard = { version = "3", default-features = false }  # clipboard: copies kept out of the history, automatic clearing
+png = "0.17"                         # screen clip: PNG encoding of the captured monitor
+
+# screen clip: native capture of the monitor under the mouse (Linux uses the system screen picker instead,
+# so the Linux build doesn't need PipeWire development packages)
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+xcap = "0.9"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"   # list of installed browsers (Windows registry)

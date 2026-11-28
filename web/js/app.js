@@ -28,6 +28,7 @@ import { initPalette } from './palette.js';
 import { initTasks } from './tasks.js';
 import { initRecovery } from './recovery.js';
 import { initViews } from './views.js';
+import { initMedia } from './media.js';
 
 /* ---------- theme (light / dark / automatic) and platform ---------- */
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -193,6 +194,7 @@ function cleanNode(node) {
       if (n === 'href' && tag === 'A') keep = /^(https?:|mailto:)/i.test(v) || NOTE_HREF_RE.test(v);
       else if (n === 'src' && tag === 'IMG') keep = /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(v);
       else if (n === 'data-ocr' && tag === 'IMG') { if (v.length > 20000) child.setAttribute(attr.name, v.slice(0, 20000)); keep = true; }
+      else if (n === 'data-ink' && tag === 'IMG') keep = v.length <= 600000 && v.startsWith('{'); // strokes of a hand drawing (media.js)
       else if (n === 'alt' || n === 'colspan' || n === 'rowspan') keep = true;
       else if (n === 'data-lang' && tag === 'PRE') keep = LANG_RE.test(v);
       else if (n === 'data-tex' && (tag === 'SPAN' || tag === 'DIV')) keep = v.length <= 5000;
@@ -3426,7 +3428,7 @@ const api = {
   onUnlock: f => (ext.onUnlock ||= []).push(f),
   addInsertItems: f => (ext.insertItems ||= []).push(f),
   settingsBox: () => $('#dlg-settings form'),
-  afterUnlock: () => afterUnlock(), smsg: t => smsg(t), ext, moveNote, nbColor, inlineAttImages, showAttImages, purgeNote, renderNoteBanners, conflictCopies,
+  afterUnlock: () => afterUnlock(), smsg: t => smsg(t), ext, indexImages: (id, imgs) => indexImages(id, imgs), selectedImage: () => selectedImg, moveNote, nbColor, inlineAttImages, showAttImages, purgeNote, renderNoteBanners, conflictCopies,
   commands: () => [
     { label: 'Nuova nota', icon: 'plus', keys: 'Ctrl+Alt+N', run: () => newNote(), alias: 'new note crea' },
     { label: 'Nuova nota da un modello…', icon: 'files', run: () => openNewMenu(), alias: 'template' },
@@ -3464,5 +3466,6 @@ ext.palette = initPalette(api);
 ext.tasks = initTasks(api);
 ext.recovery = initRecovery(api);
 ext.views = initViews(api);
+ext.media = initMedia(api);
 
 init();

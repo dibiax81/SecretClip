@@ -120,3 +120,49 @@ textarea.mono, .md-raw { font: 13px/1.55 ui-monospace, "Cascadia Mono", Consolas
 .print-note h2 { margin-bottom: 4px; }
 .print-src { font-family: ui-monospace, monospace; }
 .banner.geo span { font-variant-numeric: tabular-nums; }
+
+/* ---------- ink editor (annotate / draw) ---------- */
+dialog.ink-dlg, dialog.scan-dlg, dialog.clip-dlg { width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh; margin: 0; border-radius: 0; padding: 0; display: none; overflow: hidden; }
+dialog.ink-dlg[open], dialog.scan-dlg[open], dialog.clip-dlg[open] { display: flex; flex-direction: column; }
+.ink-bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.ink-title { margin-right: 10px; }
+.ink-bar button.icon.on { background: var(--accent-soft); color: var(--accent); }
+.ink-sep { width: 1px; height: 22px; background: var(--line-2); margin: 0 6px; }
+.ink-sp { flex: 1; }
+.ink-col { width: 24px; height: 24px; padding: 0; border-radius: 50%; background: var(--c); border: 2px solid var(--line-2); }
+.ink-col.on { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ink-size { width: 30px; height: 30px; padding: 0; border: none; background: transparent; }
+.ink-size span { display: block; border-radius: 50%; background: var(--fg); }
+.ink-size.on { background: var(--accent-soft); }
+.ink-wrap { position: relative; flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--panel-2); }
+.ink-cv { max-width: 100%; max-height: 100%; touch-action: none; box-shadow: var(--shadow-pop); background: #fff; }
+.ink-text { position: absolute; min-width: 120px; background: rgba(255,255,255,.85); border: 1px dashed var(--accent); padding: 2px 4px; font-weight: 600; font-family: Inter, system-ui, sans-serif; resize: both; }
+.editor img[data-ink] { background: #fff; border-radius: 8px; }
+
+/* ---------- document scanner ---------- */
+.scan-head, .clip-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.scan-head .muted { margin-right: auto; }
+.scan-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #0b0c10; overflow: hidden; }
+.scan-video { max-width: 100%; max-height: 100%; }
+.scan-adjust { display: flex; flex-direction: column; width: 100%; height: 100%; }
+.scan-imgbox { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.scan-imgbox canvas, .scan-svg { max-width: 100%; max-height: 100%; }
+.scan-imgbox canvas { display: block; }
+.scan-svg { position: absolute; inset: 0; margin: auto; touch-action: none; aspect-ratio: auto; height: 100%; width: 100%; }
+.scan-svg polygon { fill: rgba(79,70,229,.18); stroke: #A5B4FC; stroke-width: .4%; }
+.scan-h { fill: #fff; stroke: #4F46E5; stroke-width: .35%; cursor: grab; }
+.scan-adjust-bar { display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 8px 12px; background: var(--panel); }
+.scan-adjust-bar .muted { margin-right: auto; }
+.scan-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--panel); }
+.scan-src { display: flex; gap: 8px; }
+.scan-thumbs { display: flex; gap: 6px; overflow-x: auto; flex: 1; min-width: 60px; }
+.scan-thumb { position: relative; flex: none; }
+.scan-thumb canvas { display: block; width: 46px; height: auto; border-radius: 4px; border: 1px solid var(--line-2); }
+.scan-thumb span { position: absolute; left: 3px; bottom: 2px; font-size: 10px; background: rgba(0,0,0,.6); color: #fff; border-radius: 4px; padding: 0 3px; }
+.scan-thumb button { position: absolute; right: -6px; top: -6px; background: var(--panel) !important; }
+.scan-foot .inline-check select { padding: 5px 8px; }
+
+/* ---------- screen clip ---------- */
+.clip-bar span { margin-right: auto; }
+.clip-wrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #000; }
+.clip-cv { max-width: 100%; max-height: 100%; cursor: crosshair; touch-action: none; }

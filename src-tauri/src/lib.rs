@@ -22,6 +22,7 @@ mod browsers;
 mod clipboard;
 mod i18n;
 mod oauth;
+mod screen;
 #[cfg(desktop)]
 mod tray;
 #[cfg(desktop)]
@@ -160,26 +161,62 @@ pub(crate) fn focus_main<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     }
 }
 
+/// Global shortcuts: [0] quick note, [1] screen clip. Both are re-registered when one changes.
+#[cfg(desktop)]
+static SHORTCUTS: std::sync::Mutex<[String; 2]> = std::sync::Mutex::new([String::new(), String::new()]);
+
+#[cfg(desktop)]
+fn apply_shortcuts(app: &tauri::AppHandle, which: usize, accel: &str) -> Result<(), String> {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    let gs = app.global_shortcut();
+    let mut cur = SHORTCUTS.lock().map_err(|e| e.to_string())?;
+    cur[which] = accel.trim().to_string();
+    gs.unregister_all().map_err(|e| e.to_string())?;
+    let mut err = None;
+    for a in cur.iter().filter(|a| !a.is_empty()) {
+        if let Err(e) = gs.register(a.as_str()) {
+            if a.as_str() == cur[which].as_str() {
+                err = Some(trf!("Scorciatoia \"{}\" non valida o già usata da un'altra app ({})", "Shortcut \"{}\" is invalid or already used by another app ({})", a, e));
+            }
+        }
+    }
+    err.map_or(Ok(()), Err)
+}
+
 /// Sets (or turns off, with an empty string) the global quick-note shortcut.
 /// Format: "Ctrl+Alt+N", "CommandOrControl+Shift+Space"…
 #[cfg(desktop)]
 #[tauri::command]
 fn set_quick_shortcut(app: tauri::AppHandle, accel: String) -> Result<(), String> {
-    use tauri_plugin_global_shortcut::GlobalShortcutExt;
-    let gs = app.global_shortcut();
-    gs.unregister_all().map_err(|e| e.to_string())?;
-    let accel = accel.trim();
-    if accel.is_empty() {
-        return Ok(());
-    }
-    gs.register(accel)
-        .map_err(|e| trf!("Scorciatoia \"{}\" non valida o già usata da un'altra app ({})", "Shortcut \"{}\" is invalid or already used by another app ({})", accel, e))
+    apply_shortcuts(&app, 0, &accel)
+}
+
+/// Sets (or turns off) the global screen-clip shortcut.
+#[cfg(desktop)]
+#[tauri::command]
+fn set_clip_shortcut(app: tauri::AppHandle, accel: String) -> Result<(), String> {
+    apply_shortcuts(&app, 1, &accel)
 }
 
 #[cfg(not(desktop))]
 #[tauri::command]
 fn set_quick_shortcut(_accel: String) -> Result<(), String> {
     Ok(())
+}
+
+#[cfg(not(desktop))]
+#[tauri::command]
+fn set_clip_shortcut(_accel: String) -> Result<(), String> {
+    Ok(())
+}
+
+/// Screen clip: PNG (base64) of the monitor under the mouse; Err("UNSUPPORTED") where the interface must use
+/// the system screen picker instead (Linux).
+#[tauri::command]
+async fn capture_screen(app: tauri::AppHandle) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || screen::capture(&app))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Language of native messages ("it" or "en"), set by the interface at startup.
@@ -239,10 +276,16 @@ pub fn run() {
         // The interface registers it (set_quick_shortcut) with the value from the settings.
         builder = builder.plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
+                .with_handler(|app, shortcut, event| {
                     if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        // which of the two shortcuts was pressed (compared in their parsed form)
+                        let clip = SHORTCUTS
+                            .lock()
+                            .ok()
+                            .and_then(|s| s[1].parse::<tauri_plugin_global_shortcut::Shortcut>().ok())
+                            .is_some_and(|c| c.id() == shortcut.id());
                         focus_main(app);
-                        let _ = app.emit("quick-note", ());
+                        let _ = app.emit(if clip { "screen-clip" } else { "quick-note" }, ());
                     }
                 })
                 .build(),
@@ -287,6 +330,8 @@ pub fn run() {
             clipboard_set,
             clipboard_clear_if,
             set_quick_shortcut,
+            set_clip_shortcut,
+            capture_screen,
             set_lang,
             set_close_to_tray,
             update_check,
