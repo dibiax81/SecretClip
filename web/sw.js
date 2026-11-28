@@ -4,7 +4,7 @@ const CACHE = 'secretclip-v20';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'js/app.js', 'js/crypto.js', 'js/db.js', 'js/drive.js', 'js/sync.js', 'js/ocr.js', 'js/blocks.js', 'js/links.js',
   'js/search.js', 'js/clipboard.js', 'js/templates.js', 'js/notelinks.js', 'js/diff.js', 'js/embeds.js',
-  'js/pdfview.js', 'js/bio.js', 'js/importers.js', 'js/i18n.js', 'js/i18n-en.js', 'js/icons.js', 'js/dial.js', 'js/onedrive.js', 'js/cloud.js', 'js/panes.js', 'js/features.js', 'js/vault-extras.js', 'js/merge.js', 'js/paste.js', 'js/auth-ms.js', 'auth-ms.html', 'extras.css', 'js/palette.js', 'js/tasks.js', 'js/recovery.js', 'js/views.js', 'js/media.js', 'js/filestore.js', 'js/targets.js', 'js/audio.js', 'js/whisper-worker.js', 'vendor/transformers/ort-wasm-simd-threaded.jsep.mjs'];
+  'js/pdfview.js', 'js/bio.js', 'js/importers.js', 'js/i18n.js', 'js/i18n-en.js', 'js/icons.js', 'js/dial.js', 'js/onedrive.js', 'js/cloud.js', 'js/panes.js', 'js/features.js', 'js/vault-extras.js', 'js/merge.js', 'js/paste.js', 'js/auth-ms.js', 'auth-ms.html', 'extras.css', 'js/palette.js', 'js/tasks.js', 'js/recovery.js', 'js/views.js', 'js/media.js', 'js/filestore.js', 'js/targets.js', 'js/audio.js', 'js/whisper-worker.js', 'vendor/transformers/ort-wasm-simd-threaded.jsep.mjs', 'js/webclip.js'];
 // vendor/ (OCR, pdf.js, KaTeX, Mermaid, highlight.js…) is cached on first use
 
 self.addEventListener('install', e => {

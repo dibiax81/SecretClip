@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header><img src="icons/32.png" alt=""><b>SecretClip</b><span id="status" class="status">…</span></header>
+  <main id="main">
+    <div class="grid">
+      <button data-mode="article" class="primary" data-i18n="article">Articolo</button>
+      <button data-mode="selection" data-i18n="selection">Selezione</button>
+      <button data-mode="page" data-i18n="page">Pagina intera</button>
+      <button data-mode="screenshot" data-i18n="screenshot">Screenshot</button>
+      <button data-mode="bookmark" data-i18n="bookmark">Solo link</button>
+    </div>
+    <input id="note" data-i18n-ph="notePh" placeholder="Commento (facoltativo)">
+    <input id="tags" data-i18n-ph="tagsPh" placeholder="Tag, separati da virgole">
+    <p id="msg" class="msg"></p>
+  </main>
+  <details id="setup">
+    <summary data-i18n="setup">Abbinamento</summary>
+    <p class="small" data-i18n="setupHelp">In SecretClip desktop: Impostazioni → Web clipper → attiva e copia il codice.</p>
+    <input id="token" type="password" autocomplete="off" data-i18n-ph="tokenPh" placeholder="Codice di abbinamento">
+    <label class="check"><input type="checkbox" id="images"><span data-i18n="images">Incorpora le immagini (chiede il permesso di leggere le immagini dei siti)</span></label>
+    <button id="save" data-i18n="save">Salva</button>
+  </details>
+  <script src="popup.js"></script>
+</body>
+</html>

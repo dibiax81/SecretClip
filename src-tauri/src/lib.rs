@@ -20,6 +20,7 @@
 
 mod browsers;
 mod clipboard;
+mod clipper;
 mod i18n;
 mod folder;
 mod net;
@@ -248,6 +249,18 @@ async fn folder_op(op: String, dir: String, name: Option<String>, text: Option<S
     .map_err(|e| e.to_string())?
 }
 
+/// Web clipper receiver on 127.0.0.1 (see clipper.rs): on with a pairing token, off with "". Returns the port.
+#[tauri::command]
+fn clipper_config(app: tauri::AppHandle, token: String) -> Result<u16, String> {
+    clipper::configure(&app, &token)
+}
+
+/// Clips received from the browser extension since the last call.
+#[tauri::command]
+fn clipper_take() -> Vec<serde_json::Value> {
+    clipper::take()
+}
+
 /// Language of native messages ("it" or "en"), set by the interface at startup.
 #[tauri::command]
 fn set_lang(app: tauri::AppHandle, lang: String) {
@@ -364,6 +377,8 @@ pub fn run() {
             capture_screen,
             http_request,
             folder_op,
+            clipper_config,
+            clipper_take,
             set_lang,
             set_close_to_tray,
             update_check,

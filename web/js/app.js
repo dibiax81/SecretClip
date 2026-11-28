@@ -32,6 +32,7 @@ import { initViews } from './views.js';
 import { initMedia } from './media.js';
 import { initTargets } from './targets.js';
 import { initAudio } from './audio.js';
+import { initWebClip } from './webclip.js';
 
 /* ---------- theme (light / dark / automatic) and platform ---------- */
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -3446,7 +3447,7 @@ const api = {
   onUnlock: f => (ext.onUnlock ||= []).push(f),
   addInsertItems: f => (ext.insertItems ||= []).push(f),
   settingsBox: () => $('#dlg-settings form'),
-  afterUnlock: () => afterUnlock(), smsg: t => smsg(t), ext, renderExtras: () => { for (const f of ext.onNoteRender || []) f(); }, restoreFrom: p => restoreFrom(p), cloud, filestore, updateSyncStatus: t => updateSyncStatus(t), indexImages: (id, imgs) => indexImages(id, imgs), selectedImage: () => selectedImg, moveNote, nbColor, inlineAttImages, showAttImages, purgeNote, renderNoteBanners, conflictCopies,
+  afterUnlock: () => afterUnlock(), smsg: t => smsg(t), ext, copy: t => secureClip.copyText(t), renderExtras: () => { for (const f of ext.onNoteRender || []) f(); }, restoreFrom: p => restoreFrom(p), cloud, filestore, updateSyncStatus: t => updateSyncStatus(t), indexImages: (id, imgs) => indexImages(id, imgs), selectedImage: () => selectedImg, moveNote, nbColor, inlineAttImages, showAttImages, purgeNote, renderNoteBanners, conflictCopies,
   commands: () => [
     { label: 'Nuova nota', icon: 'plus', keys: 'Ctrl+Alt+N', run: () => newNote(), alias: 'new note crea' },
     { label: 'Nuova nota da un modello…', icon: 'files', run: () => openNewMenu(), alias: 'template' },
@@ -3487,5 +3488,6 @@ ext.views = initViews(api);
 ext.media = initMedia(api);
 ext.targets = initTargets(api);
 ext.audio = initAudio(api);
+ext.webclip = initWebClip(api);
 
 init();
