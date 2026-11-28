@@ -27,6 +27,7 @@ import { initPaste } from './paste.js';
 import { initPalette } from './palette.js';
 import { initTasks } from './tasks.js';
 import { initRecovery } from './recovery.js';
+import { initViews } from './views.js';
 
 /* ---------- theme (light / dark / automatic) and platform ---------- */
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -566,7 +567,7 @@ function pickFile(input) {
 }
 
 /* ---------- rendering ---------- */
-function renderAll() { renderSidebar(); renderList(); renderNbSelect(); saveReminderSchedule(); }
+function renderAll() { renderSidebar(); renderList(); renderNbSelect(); saveReminderSchedule(); for (const f of ext.afterRender || []) f(); }
 
 function renderSidebar() {
   const all = notes();
@@ -598,6 +599,7 @@ function renderSidebar() {
             el('span', { class: 'count', title: T('Nuovo sottoquaderno'), onclick: e => { e.stopPropagation(); addNb(nb.id); } }, icon('plus', 14)),
             el('span', { class: 'count', title: T('Colore del quaderno'), onclick: e => { e.stopPropagation(); nbColorMenu(nb, e.currentTarget); } }, icon('palette', 14)),
             el('span', { class: 'count', title: T('Password del quaderno'), onclick: e => { e.stopPropagation(); nbPasswordMenu(nb); } }, icon('key', 14)),
+            el('span', { class: 'count', title: T('Stampa / PDF del quaderno'), onclick: e => { e.stopPropagation(); ext.views?.printNotebook(nb.id); } }, icon('printer', 14)),
             el('span', { class: 'count', title: T('Rinomina'), onclick: e => { e.stopPropagation(); renameNb(nb); } }, icon('more', 14)),
             el('span', { class: 'count', title: T('Elimina'), onclick: e => { e.stopPropagation(); removeNb(nb); } }, icon('x', 14)))
         : el('span', { class: 'count' }, String(count)));
@@ -806,6 +808,36 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && state.sel.size && !document.querySelector('dialog[open]')) clearSelection();
 });
 
+/* ---------- sub-pages (OneNote): note.parentId = id of the parent note ----------
+ * Without a search, children are listed right under their parent, indented, and can be collapsed.
+ * A child whose parent is not in the list (other notebook, trash, filtered out) is shown at the top level. */
+function collapsedNotes() { try { return new Set(JSON.parse(localStorage.getItem('sc.collapsedNotes') || '[]')); } catch { return new Set(); } }
+function toggleNoteKids(id) {
+  const c = collapsedNotes();
+  c.has(id) ? c.delete(id) : c.add(id);
+  try { localStorage.setItem('sc.collapsedNotes', JSON.stringify([...c])); } catch { /* storage not available */ }
+  renderList();
+}
+function treeOrder(items) {
+  const depth = new Map(), kids = new Map();
+  if (state.query.trim() || state.currentNb === '__trash' || state.currentNb === '__reminders') return { items, depth, kids };
+  const ids = new Set(items.map(n => n.id));
+  const parentOf = n => (n && n.parentId && n.parentId !== n.id && ids.has(n.parentId) ? n.parentId : null);
+  for (const n of items) { const p = parentOf(n); if (p) (kids.get(p) || kids.set(p, []).get(p)).push(n); }
+  const collapsed = collapsedNotes();
+  const out = [], seen = new Set();
+  const walk = (n, d) => {
+    if (seen.has(n.id) || d > 8) return;
+    seen.add(n.id); out.push(n); depth.set(n.id, d);
+    if (!collapsed.has(n.id)) for (const k of kids.get(n.id) || []) walk(k, d + 1);
+  };
+  for (const n of items) if (!parentOf(n)) walk(n, 0);
+  // left over: under a collapsed parent (hidden on purpose) or in a parent loop (shown at the top level)
+  const underCollapsed = n => { for (let p = parentOf(n), g = 0; p && g < 10; p = parentOf(state.items.get(p)), g++) if (collapsed.has(p)) return true; return false; };
+  for (const n of items) if (!seen.has(n.id) && !underCollapsed(n)) walk(n, 0);
+  return { items: out, depth, kids };
+}
+
 /** Lock state of the notes shown at the previous render (to animate the changes). */
 let ringState = new Map();
 function renderList() {
@@ -816,7 +848,8 @@ function renderList() {
     ext.tasks.render(list);
     return;
   }
-  const items = filteredNotes();
+  const tree = treeOrder(filteredNotes());
+  const items = tree.items;
   const inTrash = state.currentNb === '__trash';
   $('#trash-head').hidden = !inTrash;
   $('#btn-empty-trash').disabled = !trashedNotes().length;
@@ -874,7 +907,13 @@ function renderList() {
     }
     const metaEl = el('div', { class: 'd' });
     meta.forEach((m, i) => { if (i) metaEl.append(' '); metaEl.append(m); });
-    list.append(el('div', { class: 'note-item' + (n.id === state.currentId ? ' active' : '') + (n.pinned && !inTrash ? ' pinned' : '') + (hasConflict(n) ? ' conflict' : '') + (state.sel.has(n.id) ? ' selected' : ''),
+    const depth = tree.depth.get(n.id) || 0;
+    const nKids = (tree.kids.get(n.id) || []).length || allNotes().filter(c => c.parentId === n.id && !c.trashedAt).length;
+    const subTog = nKids && !inTrash && !state.query.trim() ? el('button', {
+      type: 'button', class: 'sub-tog', title: collapsedNotes().has(n.id) ? Tp(nKids, 'Mostra {0} sotto-pagina', 'Mostra {0} sotto-pagine') : T('Nascondi le sotto-pagine'),
+      onclick: e => { e.stopPropagation(); toggleNoteKids(n.id); },
+    }, icon(collapsedNotes().has(n.id) ? 'chevron-right' : 'chevron-down', 13), collapsedNotes().has(n.id) ? el('span', {}, String(nKids)) : '') : null;
+    const item = el('div', { class: 'note-item' + (depth ? ' sub' : '') + (n.id === state.currentId ? ' active' : '') + (n.pinned && !inTrash ? ' pinned' : '') + (hasConflict(n) ? ' conflict' : '') + (state.sel.has(n.id) ? ' selected' : ''),
       'data-id': n.id, draggable: inTrash ? 'false' : 'true', onclick: e => noteClick(e, n.id, items) },
       el('button', {
         class: 'del', title: inTrash ? T('Elimina definitivamente') : T('Sposta nel cestino'),
@@ -882,7 +921,10 @@ function renderList() {
       }, icon(inTrash ? 'x' : 'trash', 15)),
       el('div', { class: 't' + (autoTitle ? ' auto' : '') }, n.pinned && !inTrash ? icon('pin', 13) : '', el('span', {}, n.title || autoTitle || T('Senza titolo'))),
       el('div', { class: 's' }, snippet),
-      metaEl, ring));
+      metaEl, ring);
+    if (depth) item.style.marginLeft = `${Math.min(depth, 6) * 18}px`;
+    if (subTog) item.prepend(subTog);
+    list.append(item);
   }
 }
 
@@ -1066,6 +1108,7 @@ async function openNote(id) {
   try { await openNoteInner(id); } finally { setEditorBusy(false); }
 }
 async function openNoteInner(id) {
+  for (const f of ext.beforeOpen || []) await f();
   await flushSave();
   const prev = state.currentId;
   if (prev && prev !== id) forgetNoteKey(prev); // a protected note locks again when you leave it
@@ -1218,6 +1261,7 @@ function forgetNoteKey(id) {
 }
 
 function closeEditor() {
+  if (ext.views?.mdActive()) ext.views.leaveMarkdown(true); // applied to the note in the background
   state.currentId = null;
   noteLinks.close();
   $('#editor-wrap').hidden = true;
@@ -3382,7 +3426,7 @@ const api = {
   onUnlock: f => (ext.onUnlock ||= []).push(f),
   addInsertItems: f => (ext.insertItems ||= []).push(f),
   settingsBox: () => $('#dlg-settings form'),
-  afterUnlock: () => afterUnlock(), smsg: t => smsg(t), purgeNote, renderNoteBanners, conflictCopies,
+  afterUnlock: () => afterUnlock(), smsg: t => smsg(t), ext, moveNote, nbColor, inlineAttImages, showAttImages, purgeNote, renderNoteBanners, conflictCopies,
   commands: () => [
     { label: 'Nuova nota', icon: 'plus', keys: 'Ctrl+Alt+N', run: () => newNote(), alias: 'new note crea' },
     { label: 'Nuova nota da un modello…', icon: 'files', run: () => openNewMenu(), alias: 'template' },
@@ -3419,5 +3463,6 @@ const api = {
 ext.palette = initPalette(api);
 ext.tasks = initTasks(api);
 ext.recovery = initRecovery(api);
+ext.views = initViews(api);
 
 init();

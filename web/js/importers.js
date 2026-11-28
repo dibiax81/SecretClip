@@ -400,7 +400,7 @@ export async function parseFiles(fileList) {
  * Note HTML -> Markdown. assets.add(mime, bytes|dataUrl, hint) -> relative path of the saved file.
  * linkTo(noteId) -> relative path of the linked note (or null).
  */
-export function htmlToMarkdown(html, { addImage, addPdf, linkTo }) {
+export function htmlToMarkdown(html, { addImage, addPdf, linkTo, rawHtml = false }) {
   const doc = new DOMParser().parseFromString(html || '', 'text/html');
   const inline = node => [...node.childNodes].map(inl).join('');
   function inl(n) {
@@ -412,7 +412,10 @@ export function htmlToMarkdown(html, { addImage, addPdf, linkTo }) {
     if (t === 'B' || t === 'STRONG') return wrap('**', inner());
     if (t === 'I' || t === 'EM') return wrap('*', inner());
     if (t === 'S' || t === 'STRIKE' || t === 'DEL') return wrap('~~', inner());
-    if (t === 'U') return inner();
+    if (t === 'U') return rawHtml ? `<u>${inner()}</u>` : inner();
+    // raw Markdown editing: highlighter and text colour stay as inline HTML (marked keeps it)
+    if (rawHtml && t === 'MARK') return `<mark class="${escHtml(n.className)}">${inner()}</mark>`;
+    if (rawHtml && t === 'SPAN' && /\btc-\w+/.test(n.className)) return `<span class="${escHtml(n.className)}">${inner()}</span>`;
     if (t === 'CODE') return '`' + n.textContent + '`';
     if (t === 'A') {
       const href = n.getAttribute('href') || '';
@@ -461,6 +464,12 @@ export function htmlToMarkdown(html, { addImage, addPdf, linkTo }) {
     else { const s = inline(b).trim(); if (s) out.push(s); }
   }
   return out.join('\n\n') + '\n';
+}
+
+/** Markdown typed in the raw editor → note HTML (links to notes "#note:ID" are kept). */
+export async function markdownToNoteHtml(md) {
+  const html = await mdToHtml(md, { resolve: () => null, noteRef: h => (h.match(/^#note:([0-9a-f]{8,64})$/) || [])[1] || null, note: { attachments: [] } });
+  return html.replace(/#note-ref:/g, '#note:');
 }
 
 export async function zip(files) {
