@@ -329,6 +329,24 @@ export function initVaultExtras(ctx) {
     }
     return out;
   }
+  async function sha1Hex(p) { return [...new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(p)))].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase(); }
+  /**
+   * Have I Been Pwned, with k-anonymity: only the first 5 characters of the SHA-1 of each password leave the
+   * device (the service returns all the suffixes with that prefix, padded with fake ones, and the match is
+   * done here). Returns Map(sha1 -> times seen in breaches).
+   */
+  async function pwnedCounts(hashes) {
+    const out = new Map();
+    const byPrefix = new Map();
+    for (const h of hashes) { const p = h.slice(0, 5); (byPrefix.get(p) || byPrefix.set(p, []).get(p)).push(h); }
+    for (const [prefix, list] of byPrefix) {
+      const r = await fetch('https://api.pwnedpasswords.com/range/' + prefix, { headers: { 'Add-Padding': 'true' }, cache: 'no-store', referrerPolicy: 'no-referrer', credentials: 'omit' });
+      if (!r.ok) throw new Error(T('Servizio non raggiungibile ({0})', r.status));
+      const counts = new Map((await r.text()).split(/\r?\n/).map(l => l.trim().split(':')).filter(x => x.length === 2).map(([s, c]) => [prefix + s.toUpperCase(), Number(c)]));
+      for (const h of list) out.set(h, counts.get(h) || 0);
+    }
+    return out;
+  }
   async function hashPw(p) { return C.toB64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(p))).slice(0, 16); }
   async function passwordCheck() {
     const notes = ctx.notes();
@@ -342,7 +360,7 @@ export function initVaultExtras(ctx) {
       for (const p of findPasswords(text)) {
         found++;
         const h = await hashPw(p);
-        const g = groups.get(h) || { notes: new Set(), weak: ctx.strength(p) < 50, len: p.length };
+        const g = groups.get(h) || { notes: new Set(), weak: ctx.strength(p) < 50, len: p.length, sha1: await sha1Hex(p) };
         g.notes.add(n.id);
         groups.set(h, g);
       }
@@ -381,14 +399,49 @@ export function initVaultExtras(ctx) {
         sum.textContent = T('Note controllate: {0} · password trovate: {1}', scanned, found) + (locked ? ' · ' + Tp(locked, '1 nota bloccata esclusa', '{0} note bloccate escluse') : '');
         box.prepend(sum);
       },
-      buttons: [{ label: T('Chiudi'), cls: 'primary' }],
+      buttons: [
+        { label: T('🌐 Cerca nelle violazioni note'), fn: async () => { await breachCheck(); return false; } },
+        { label: T('Chiudi'), cls: 'primary' },
+      ],
     });
     sec(T('Ripetute'), reused, 'reused');
     sec(T('Deboli'), weak, 'weak');
+    const breachBox = document.createElement('div');
+    box.append(breachBox);
+    async function breachCheck() {
+      const all = [...groups.values()];
+      if (!all.length) { breachBox.textContent = T('Nessuna password da controllare.'); return; }
+      if (!confirm(T('Controllare le password su Have I Been Pwned?\n\nViene inviato solo l\'inizio (5 caratteri) dell\'impronta SHA-1 di ogni password: né le password né le impronte complete lasciano il dispositivo.'))) return;
+      breachBox.textContent = T('Controllo in corso…');
+      try {
+        const counts = await pwnedCounts(all.map(g => g.sha1));
+        const pwned = all.filter(g => counts.get(g.sha1) > 0).sort((a, b) => counts.get(b.sha1) - counts.get(a.sha1));
+        breachBox.replaceChildren();
+        const h = document.createElement('h3'); h.className = 'weak'; h.textContent = T('Trovate in violazioni di dati');
+        breachBox.append(h);
+        if (!pwned.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = T('Nessuna delle {0} password compare nelle violazioni note.', all.length); breachBox.append(p); return; }
+        for (const g of pwned) {
+          const row = document.createElement('div'); row.className = 'pwcheck-row';
+          const lab = document.createElement('span'); lab.className = 'pwcheck-lab';
+          lab.textContent = T('{0} caratteri, vista {1} volte, in:', g.len, counts.get(g.sha1).toLocaleString());
+          row.append(lab);
+          for (const id of g.notes) {
+            const n = ctx.getNote(id);
+            const b = document.createElement('button'); b.type = 'button'; b.className = 'linkish';
+            b.textContent = n?.title || T('Senza titolo');
+            b.addEventListener('click', () => { box.closest('dialog')?.close(); ctx.openNote(id); });
+            row.append(b);
+          }
+          breachBox.append(row);
+        }
+      } catch (ex) { breachBox.textContent = T('Controllo non riuscito: {0}', ex.message); }
+    }
   }
 
   /* ---------- share a note as an encrypted file (.scnote) ---------- */
   const SHARE_ITER = 600_000;
+  // optional expiry, checked by SecretClip when the file is opened (inside the encryption: it can't be edited without the password)
+  const SHARE_EXP = [['Mai', 0], ['Dopo 1 giorno', 86400e3], ['Dopo 7 giorni', 7 * 86400e3], ['Dopo 30 giorni', 30 * 86400e3]];
   async function exportShared(n, html) {
     const doc = new DOMParser().parseFromString(await ctx.inlineAttImages(html), 'text/html');
     const attachments = [];
@@ -412,7 +465,8 @@ export function initVaultExtras(ctx) {
       title: T('Condividi come file cifrato'),
       help: T('Crea un file <b>.scnote</b> con questa nota (testo, immagini, PDF) cifrato con AES-256-GCM. ') +
         T('Mandalo a chi vuoi e comunica la password <b>per un altro canale</b> (a voce, SMS…). Si apre con SecretClip: Impostazioni → Backup, import ed export → Importa.'),
-      fields: [{ name: 'p1', label: T('Password del file'), type: 'password' }, { name: 'p2', label: T('Ripeti password'), type: 'password' }],
+      fields: [{ name: 'p1', label: T('Password del file'), type: 'password' }, { name: 'p2', label: T('Ripeti password'), type: 'password' },
+        { name: 'exp', label: T('Il file scade'), type: 'select', options: SHARE_EXP.map(e => T(e[0])), value: T(SHARE_EXP[0][0]) }],
       buttons: [
         { label: T('🎲 Genera'), fn: i => { const p = generatePassword('words', 4); i.p1.value = i.p2.value = p; i.p1.type = i.p2.type = 'text'; return false; } },
         { label: T('Annulla') },
@@ -422,6 +476,8 @@ export function initVaultExtras(ctx) {
           await ctx.flushSave();
           const cur = ctx.currentNote();
           const payload = await exportShared(cur, ctx.readableHtml(cur));
+          const ms = SHARE_EXP.find(e => T(e[0]) === i.exp.value)?.[1] || 0;
+          if (ms) payload.expiresAt = Date.now() + ms;
           const salt = C.newSalt();
           const key = await C.deriveNoteKey(i.p1.value, salt, SHARE_ITER);
           const { iv, ct } = await C.encryptJSON(key, 'scnote', payload);
@@ -445,8 +501,9 @@ export function initVaultExtras(ctx) {
       try {
         const key = await C.deriveNoteKey(p, d.salt, d.iter || SHARE_ITER);
         const payload = await C.decryptJSON(key, 'scnote', d);
+        if (payload.expiresAt && payload.expiresAt < Date.now()) throw Object.assign(new Error(T('Questo file è scaduto il {0}', new Date(payload.expiresAt).toLocaleString())), { expired: true });
         return { ...payload, attachments: (payload.attachments || []).map(a => ({ ...a, bytes: C.fromB64(a.data) })) };
-      } catch { toast(T('Password errata'), 3000); }
+      } catch (ex) { if (ex.expired) throw ex; toast(T('Password errata'), 3000); }
     }
   }
   function askPassword(title) {

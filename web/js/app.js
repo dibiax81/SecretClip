@@ -24,6 +24,9 @@ import { initFeatures } from './features.js';
 import { initVaultExtras } from './vault-extras.js';
 import { mergeHtml, pick3 } from './merge.js';
 import { initPaste } from './paste.js';
+import { initPalette } from './palette.js';
+import { initTasks } from './tasks.js';
+import { initRecovery } from './recovery.js';
 
 /* ---------- theme (light / dark / automatic) and platform ---------- */
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -80,8 +83,12 @@ const state = {
   pendingQuick: false,  // quick note requested while the vault was locked: it opens after unlocking
   pickingFile: false,   // file picker open: don't lock for "app in the background"
   hiddenAt: 0,
+  decoy: false,         // unlocked with the decoy password (see crypto.js createDecoy): only the decoy items are visible
+  decoyKey: null,       // real vault: the decoy key, to recognise (and skip) the decoy items without reporting them as damaged
 };
 const TRASH_DAYS = 30;
+/** Modules added at the end of this file (palette, tasks, home…): filled before the first unlock. */
+const ext = {};
 
 const settings = {
   // A Google client embedded in the build wins over the one typed in the settings.
@@ -243,7 +250,12 @@ async function loadItems() {
     try {
       const obj = await C.decryptJSON(state.key, rec.id, rec);
       state.items.set(rec.id, { ...obj, id: rec.id, updatedAt: rec.updatedAt });
-    } catch { bad++; }
+    } catch {
+      // items of the other vault (decoy ↔ real) are expected and stay silent
+      if (state.decoy) continue;
+      if (state.decoyKey) { try { await C.decryptJSON(state.decoyKey, rec.id, rec); continue; } catch { /* really damaged */ } }
+      bad++;
+    }
   }
   if (bad) toast(Tp(bad, '1 elemento non decifrabile (danneggiato o di un altro archivio)', '{0} elementi non decifrabili (danneggiati o di un altro archivio)'), 6000);
 }
@@ -351,7 +363,7 @@ async function init() {
   $('#sync-name').textContent = cloud.label();
   $('#setup-client-id').value = settings.clientId;
   $('#setup-client-secret').value = settings.clientSecret;
-  if (state.meta) { show('lock'); $('#unlock-pass').focus(); refreshBioUi(); } else show('setup');
+  if (state.meta) { show('lock'); $('#unlock-pass').focus(); refreshBioUi(); ext.recovery?.refreshLock(); } else show('setup');
   const sh = await db.getMeta('pendingShare');
   if (sh?.length && state.meta) $('#unlock-error').textContent = T('📥 Contenuto condiviso in arrivo: sblocca per salvarlo come nota');
 }
@@ -426,7 +438,8 @@ $('#form-unlock').addEventListener('submit', async e => {
   setDial(dial, 'busy'); // spins while the key is derived
   try {
     state.meta = await db.getMeta('vault');
-    state.key = await C.unlockVault(state.meta, $('#unlock-pass').value);
+    const un = await C.unlockAny(state.meta, $('#unlock-pass').value);
+    state.key = un.key; state.decoy = un.decoy;
   } catch (ex) {
     setDial(dial, 'error'); // red + shake
     err.textContent = ex.message;
@@ -441,6 +454,7 @@ $('#form-unlock').addEventListener('submit', async e => {
 });
 
 async function afterUnlock() {
+  state.decoyKey = state.decoy ? null : await C.decoyKeyFromMain(state.meta, state.key);
   await loadItems();
   state.lastActivity = Date.now();
   state.hiddenAt = 0;
@@ -451,6 +465,7 @@ async function afterUnlock() {
   updateSyncStatus();
   checkReminders(); // including those that fell due while the app was closed
   if (state.pendingQuick) { state.pendingQuick = false; quickNote(); }
+  for (const f of ext.onUnlock || []) { try { await f(); } catch (ex) { console.warn('unlock hook', ex); } }
   processShares().catch(ex => toast(T('Contenuto condiviso: ') + ex.message, 6000));
   if (settings.driveLinked && cloudConfigured()) {
     try {
@@ -476,6 +491,7 @@ async function lock() {
   for (const u of state.imgUrls.values()) URL.revokeObjectURL(u);
   state.imgUrls.clear();
   state.key = null;
+  state.decoy = false; state.decoyKey = null;
   state.items.clear();
   state.textCache.clear();
   state.noteKeys.clear();
@@ -499,6 +515,8 @@ async function lock() {
   show('lock');
   $('#unlock-pass').focus();
   refreshBioUi();
+  ext.recovery?.refreshLock();
+  for (const f of ext.onLock || []) f();
 }
 $('#btn-lock').addEventListener('click', lock);
 
@@ -615,6 +633,10 @@ function renderSidebar() {
   const overdue = pendingRem.filter(n => n.remindAt <= Date.now()).length;
   remBtn.classList.toggle('active', state.currentNb === '__reminders');
   remBtn.replaceChildren(withIcon('alarm', T('⏰ Promemoria')), pendingRem.length ? el('span', { class: 'count' + (overdue ? ' due' : '') }, String(pendingRem.length)) : '');
+  const taskBtn = document.querySelector('[data-nb="__tasks"]');
+  const tc = ext.tasks ? ext.tasks.counts() : { open: 0, overdue: 0 };
+  taskBtn.classList.toggle('active', state.currentNb === '__tasks');
+  taskBtn.replaceChildren(withIcon('list-todo', T('Attività')), tc.open ? el('span', { class: 'count' + (tc.overdue ? ' due' : ''), title: tc.overdue ? Tp(tc.overdue, '{0} scaduta', '{0} scadute') : '' }, String(tc.open)) : '');
   const trashBtn = document.querySelector('[data-nb="__trash"]');
   const tn = trashedNotes().length;
   trashBtn.classList.toggle('active', state.currentNb === '__trash');
@@ -788,6 +810,12 @@ document.addEventListener('keydown', e => {
 let ringState = new Map();
 function renderList() {
   const list = $('#note-list');
+  $('#screen-app').classList.toggle('tasks-mode', state.currentNb === '__tasks');
+  if (state.currentNb === '__tasks' && ext.tasks) {
+    $('#trash-head').hidden = true; $('#bulk-bar').hidden = true; $('#btn-sort').hidden = true; $('#btn-save-search').hidden = true;
+    ext.tasks.render(list);
+    return;
+  }
   const items = filteredNotes();
   const inTrash = state.currentNb === '__trash';
   $('#trash-head').hidden = !inTrash;
@@ -899,6 +927,7 @@ document.querySelector('[data-nb="__all"]').addEventListener('click', () => {
   selectNb('__all');
 });
 document.querySelector('[data-nb="__trash"]').addEventListener('click', () => selectNb('__trash'));
+document.querySelector('[data-nb="__tasks"]').addEventListener('click', () => selectNb('__tasks'));
 
 /* ---------- notebook tree ---------- */
 const nbChildren = pid => notebooks().filter(nb => (nb.parentId && state.items.has(nb.parentId) ? nb.parentId : null) === pid);
@@ -1043,6 +1072,7 @@ async function openNoteInner(id) {
   const n = state.items.get(id);
   if (!n) return;
   state.currentId = id;
+  pushRecent(id);
   $('#editor-empty').hidden = true;
   $('#editor-wrap').hidden = false;
   $('#note-title').value = n.title || '';
@@ -1114,15 +1144,52 @@ function setTrashMode(n) {
   for (const id of ['#note-nb', '#btn-pin', '#btn-notekey', '#btn-delete', '#btn-remind', '#btn-history']) $(id).disabled = t;
 }
 
-/** "Linked from": the notes that contain a link to this one. */
+/** "Linked from": the notes that contain a link to this one, plus the notes that mention its title
+ * without a link (Joplin/Obsidian "unlinked mentions"), with a button to turn the mention into a link. */
 function renderBacklinks(n) {
   const box = $('#backlinks');
   const needle = `href="#note:${n.id}"`;
-  const from = notes().filter(o => o.id !== n.id && readableHtml(o).includes(needle));
-  box.hidden = !from.length;
-  box.replaceChildren(...(from.length ? [T('↩ Collegata da: '), ...from.map(o => el('button', {
+  const others = notes().filter(o => o.id !== n.id);
+  const from = others.filter(o => readableHtml(o).includes(needle));
+  const title = (n.title || '').trim();
+  const fromIds = new Set(from.map(o => o.id));
+  const ft = title.length >= 4 ? fold(title) : '';
+  const mentions = ft ? others.filter(o => !fromIds.has(o.id) && !o.protected && fold(noteTexts(o).text).includes(ft)).slice(0, 12) : [];
+  box.hidden = !from.length && !mentions.length;
+  const name = o => o.title || noteTexts(o).text.slice(0, 40) || T('Senza titolo');
+  const kids = [];
+  if (from.length) kids.push(el('div', { class: 'bl-row' }, T('↩ Collegata da: '), ...from.map(o => el('button', {
     class: 'bl-chip', title: T('Apri la nota'), onclick: () => openNote(o.id),
-  }, o.title || noteTexts(o).text.slice(0, 40) || T('Senza titolo')))] : []));
+  }, name(o)))));
+  if (mentions.length) kids.push(el('div', { class: 'bl-row mentions' }, T('💬 Citata senza collegamento in: '), ...mentions.map(o => el('span', { class: 'bl-chip mention' },
+    el('button', { type: 'button', class: 'linkish', title: T('Apri la nota'), onclick: () => openNote(o.id) }, name(o)),
+    el('button', { type: 'button', class: 'bl-link', title: T('Trasforma la citazione in un collegamento a questa nota'), onclick: () => linkMention(o.id, n) }, icon('link', 13))))));
+  box.replaceChildren(...kids);
+}
+/** In note `srcId`, turn the first plain-text occurrence of the title of `target` into a note link. */
+async function linkMention(srcId, target) {
+  const src = state.items.get(srcId);
+  if (!src || src.protected) return;
+  const doc = new DOMParser().parseFromString(src.html || '', 'text/html');
+  const ft = fold(target.title);
+  const w = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, { acceptNode: x => (x.parentElement.closest('a, pre, code, [data-ocr], .secret, .math, .math-block') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  while (w.nextNode()) {
+    const node = w.currentNode;
+    // fold() keeps the length of plain letters; accented letters may shift: look for an exact case-insensitive match first
+    let i = node.data.toLowerCase().indexOf(target.title.toLowerCase());
+    if (i < 0) { const f = fold(node.data); i = f.length === node.data.length ? f.indexOf(ft) : -1; }
+    if (i < 0) continue;
+    const r = doc.createRange();
+    r.setStart(node, i); r.setEnd(node, i + target.title.length);
+    const a = doc.createElement('a');
+    a.className = 'note-link'; a.setAttribute('href', '#note:' + target.id);
+    r.surroundContents(a);
+    await setNoteHtml(srcId, doc.body.innerHTML);
+    toast(T('Collegamento creato in “{0}”', src.title || T('Senza titolo')));
+    renderBacklinks(target);
+    return;
+  }
+  toast(T('Citazione non trovata nel testo (forse dentro un elemento speciale)'), 4000);
 }
 
 function showLockedView(locked, nb = null) {
@@ -1160,11 +1227,27 @@ function closeEditor() {
 }
 
 /** Create a note (blank or from a template). open=false: create it without opening it (e.g. from [[…]] links). */
-async function createNote({ title = '', html = '', tags = [], notebookId, open = true } = {}) {
+async function createNote({ title = '', html = '', tags = [], notebookId, open = true, extra = {} } = {}) {
   // until the new note is open, no typing into the previous note
   if (open) setEditorBusy(true);
-  try { return await createNoteInner({ title, html, tags, notebookId, open }); }
+  try { return await createNoteInner({ title, html, tags, notebookId, open, extra }); }
   finally { if (open) setEditorBusy(false); }
+}
+/** Recently opened notes (ids only, for the command palette and the home page). */
+function recentIds() { try { return JSON.parse(localStorage.getItem('sc.recent') || '[]').filter(id => state.items.get(id)?.type === 'note' && !state.items.get(id).trashedAt); } catch { return []; } }
+function pushRecent(id) {
+  try { localStorage.setItem('sc.recent', JSON.stringify([id, ...recentIds().filter(x => x !== id)].slice(0, 20))); } catch { /* storage not available */ }
+}
+/** Replace the content of a note that is NOT open in the editor (honours its protection). */
+async function setNoteHtml(id, html) {
+  const n = state.items.get(id);
+  if (!n) return null;
+  if (n.protected && !isOpenable(n)) throw new Error(T('Nota protetta: sbloccala prima'));
+  const fields = await contentFields(n, html, n.notebookId || null);
+  await maybeRevision(n);
+  const saved = await saveItem({ ...n, ...fields });
+  if (saved.protected) state.plainHtml.set(id, html);
+  return saved;
 }
 /** Block title and editor while switching note (what you type would end up in the wrong note). */
 let busyDepth = 0;
@@ -1177,7 +1260,7 @@ function setEditorBusy(on) {
   $('#note-title').readOnly = !n || !isOpenable(n) || !!n.trashedAt;
   editor.contentEditable = n && !n.trashedAt ? 'true' : 'false';
 }
-async function createNoteInner({ title, html, tags, notebookId, open }) {
+async function createNoteInner({ title, html, tags, notebookId, open, extra = {} }) {
   await flushSave();
   const nbId = notebookId !== undefined ? notebookId
     : (!state.currentNb.startsWith('__') ? state.currentNb : (notebooks().find(nb => !nb.protected)?.id || null));
@@ -1185,7 +1268,7 @@ async function createNoteInner({ title, html, tags, notebookId, open }) {
   let fields;
   try { fields = await contentFields({ id }, html, nbId); }
   catch (ex) { toast(ex.message, 4500); return null; }
-  const n = await saveItem({ id, type: 'note', title, tags: [...tags], notebookId: nbId, createdAt: Date.now(), ...fields });
+  const n = await saveItem({ ...extra, id, type: 'note', title, tags: [...tags], notebookId: nbId, createdAt: Date.now(), ...fields });
   if (n.protected) state.plainHtml.set(id, html);
   if (!open) { renderSidebar(); renderList(); return n; }
   if (state.currentNb === '__trash' || state.currentNb === '__reminders') state.currentNb = '__all';
@@ -2270,7 +2353,8 @@ $('#btn-change-pass').addEventListener('click', async () => {
   if (newP.length < 8) { smsg(T('La nuova password deve avere almeno 8 caratteri')); return; }
   try {
     smsg(T('Aggiornamento…'));
-    const meta = await C.changePassword(await db.getMeta('vault'), oldP, newP);
+    const cur = await db.getMeta('vault');
+    const meta = state.decoy ? await C.changeDecoyPassword(cur, oldP, newP) : await C.changePassword(cur, oldP, newP);
     await db.setMeta('vault', meta);
     state.meta = meta;
     $('#cp-old').value = $('#cp-new').value = '';
@@ -2548,6 +2632,7 @@ function renderNoteBanners(n) {
         : setReminder(n.id, n.remindAt, !n.reminderDone)) }, n.reminderDone ? T('Riapri') : T('✓ Fatto')),
       el('button', { class: 'small', onclick: openReminder }, T('Modifica'))));
   }
+  for (const f of ext.banners || []) f(n, box);
 }
 
 async function openConflict(origId) {
@@ -2798,7 +2883,7 @@ const vault = initVaultExtras({
   loadAttachment: id => loadAttachment(id), download: (bytes, name, mime) => downloadBytes(bytes, name, mime), inlineAttImages: h => inlineAttImages(h),
 });
 /** Extra entries of the note's "⋯" menu. */
-const moreNoteItems = () => vault.moreItems();
+const moreNoteItems = () => [...vault.moreItems(), ...(ext.moreItems || []).flatMap(f => f())];
 $('#btn-insert').addEventListener('click', () => {
   const r = $('#btn-insert').getBoundingClientRect();
   embeds.showMenu(r.left, r.bottom + 4, [
@@ -2813,6 +2898,7 @@ $('#btn-insert').addEventListener('click', () => {
     '-',
     { label: T('🔏  Cifra il testo selezionato…'), fn: () => embeds.encryptSelection() },
     ...vault.insertItems(),
+    ...(ext.insertItems || []).flatMap(f => f()),
   ]);
 });
 
@@ -3270,5 +3356,68 @@ $('#btn-show-pass').addEventListener('click', () => {
   setPassVisible($('#unlock-pass').type === 'password');
   $('#unlock-pass').focus();
 });
+
+
+/* ====================================================================================
+ * Extension modules (palette, tasks, home, recovery, media, sync targets…).
+ * They get one `api` object with the internals they need, instead of a long list of callbacks.
+ * ==================================================================================== */
+const inNote = () => !!state.currentId && !$('#editor-wrap').hidden;
+const extraCommands = [];
+const api = {
+  state, settings, $, el, T, Tp, icon, toast, fmtDate, noEmoji, escapeHTML, sanitize, editor, embeds, blocks, features, vault, C, db,
+  notes, allNotes, notebooks, allTags, savedSearches, templates, readableHtml, noteTexts, plainOf, isOpenable, contentFields,
+  saveItem, deleteItem, saveRaw, loadRaw, openNote, createNote, newNote, quickNote, closeEditor, deleteNote, setNoteHtml,
+  selectNb, applySearch, renderAll, renderList, renderSidebar, nbPath, nbFlat, nbSubtree, flushSave, scheduleSave, lock,
+  doSync: () => doSync(), scheduleSync: () => scheduleSync(), storeAttachment, loadAttachment, deleteAttachment, insertPdfs, insertImages, downloadBytes, pickFile, openExternal,
+  recognize, editorHTML, recentIds, inNote, show, invoke: (c, a) => invoke(c, a), isDesktop: drive.isDesktop, IS_MAC,
+  query: () => state.query,
+  editorWrapHidden: () => $('#editor-wrap').hidden,
+  setListCount: txt => { $('#list-count').textContent = txt; },
+  currentNote: () => state.items.get(state.currentId),
+  addCommands: list => extraCommands.push(...list),
+  addMoreItems: f => (ext.moreItems ||= []).push(f),
+  addBanner: f => (ext.banners ||= []).push(f),
+  onLock: f => (ext.onLock ||= []).push(f),
+  onUnlock: f => (ext.onUnlock ||= []).push(f),
+  addInsertItems: f => (ext.insertItems ||= []).push(f),
+  settingsBox: () => $('#dlg-settings form'),
+  afterUnlock: () => afterUnlock(), smsg: t => smsg(t), purgeNote, renderNoteBanners, conflictCopies,
+  commands: () => [
+    { label: 'Nuova nota', icon: 'plus', keys: 'Ctrl+Alt+N', run: () => newNote(), alias: 'new note crea' },
+    { label: 'Nuova nota da un modello…', icon: 'files', run: () => openNewMenu(), alias: 'template' },
+    { label: 'Nuovo quaderno', icon: 'folder', run: () => addNb(), alias: 'notebook' },
+    { label: 'Vai a: Tutte le note', icon: 'notes', run: () => { applySearch(''); selectNb('__all'); } },
+    { label: 'Vai a: Attività', icon: 'list-todo', run: () => selectNb('__tasks'), alias: 'todo tasks' },
+    { label: 'Vai a: Promemoria', icon: 'alarm', run: () => selectNb('__reminders'), alias: 'reminders' },
+    { label: 'Vai a: Cestino', icon: 'trash', run: () => selectNb('__trash'), alias: 'trash' },
+    { label: 'Cerca nelle note', icon: 'search', run: () => $('#search').focus(), alias: 'search' },
+    { label: 'Sincronizza ora', icon: 'sync', run: () => $('#btn-sync').click(), alias: 'sync' },
+    { label: 'Impostazioni', icon: 'settings', run: () => $('#btn-settings').click(), alias: 'settings options' },
+    { label: 'Cambia tema chiaro / scuro', icon: 'moon', run: () => $('#btn-theme').click(), alias: 'theme dark light' },
+    { label: 'Blocca l\'archivio', icon: 'lock', run: () => lock(), alias: 'lock' },
+    { label: 'Modalità concentrazione', icon: 'maximize', keys: 'Ctrl+Shift+F', run: () => $('#btn-focus').click(), alias: 'focus zen' },
+    { label: 'Cerca e sostituisci nella nota', icon: 'replace', keys: 'Ctrl+H', run: () => features.openFind(true), when: inNote, alias: 'find replace' },
+    { label: 'Stampa / salva in PDF', icon: 'printer', keys: 'Ctrl+P', run: () => features.printNote(), when: inNote, alias: 'print pdf' },
+    { label: 'Cronologia delle versioni', icon: 'history', run: () => openHistory(), when: inNote, alias: 'history versions' },
+    { label: 'Promemoria per questa nota', icon: 'alarm', run: () => openReminder(), when: inNote, alias: 'reminder' },
+    { label: 'Fissa / sblocca in cima', icon: 'pin', run: () => $('#btn-pin').click(), when: inNote, alias: 'pin' },
+    { label: 'Inserisci tabella', icon: 'table', run: () => embeds.insertTable(), when: inNote, alias: 'table' },
+    { label: 'Inserisci blocco di codice', icon: 'code', run: () => embeds.insertCode(), when: inNote, alias: 'code' },
+    { label: 'Inserisci formula', icon: 'sigma', run: () => embeds.editMath(null, false), when: inNote, alias: 'math latex' },
+    { label: 'Inserisci diagramma (Mermaid)', icon: 'workflow', run: () => embeds.editMermaid(null), when: inNote, alias: 'diagram' },
+    { label: 'Inserisci immagine…', icon: 'image', run: () => pickFile($('#file-image')), when: inNote, alias: 'image' },
+    { label: 'Inserisci PDF…', icon: 'file-text', run: () => pickFile($('#file-pdf')), when: inNote, alias: 'pdf' },
+    { label: 'Genera una password', icon: 'dices', run: () => vault.openGenerator(), when: inNote, alias: 'password generator' },
+    { label: 'Controllo password', icon: 'shield-check', run: () => vault.passwordCheck(), alias: 'password check' },
+    { label: 'Condividi come file cifrato', icon: 'share', run: () => vault.shareNote(), when: inNote, alias: 'share scnote' },
+    { label: 'Backup cifrato (.zip)', icon: 'download', run: () => exportEncryptedZip().catch(ex => toast(ex.message, 5000)), alias: 'backup export' },
+    { label: 'Importa…', icon: 'upload', run: () => pickFile($('#file-import')), alias: 'import' },
+    ...extraCommands,
+  ],
+};
+ext.palette = initPalette(api);
+ext.tasks = initTasks(api);
+ext.recovery = initRecovery(api);
 
 init();

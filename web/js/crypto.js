@@ -171,3 +171,84 @@ export async function exportMasterRaw(meta, password) {
 export function importMaster(raw) {
   return subtle.importKey('raw', raw, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
+
+/* ---------- Recovery key (printable "recovery kit") ----------
+ * A random 160-bit code wraps the SAME master key a second time (meta.recovery), with Argon2id like the
+ * password. If the password is forgotten, the code unwraps the master key and a new password is set.
+ * The code is shown once and never stored in plain text anywhere. */
+const B32 = 'ABCDEFGHJKMNPQRSTVWXYZ0123456789'.split(''); // no I, L, O, U (Crockford-like, easy to read and type)
+export function newRecoveryCode() {
+  const b = randomBytes(20);
+  let bits = 0, val = 0, out = '';
+  for (const x of b) {
+    val = (val << 8) | x; bits += 8;
+    while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; }
+  }
+  return out.match(/.{4}/g).join('-'); // 32 characters in 8 groups
+}
+/** Normalised code: upper case, without spaces and dashes, with the look-alike letters mapped. */
+export const normCode = c => String(c || '').toUpperCase().replace(/[\s-]+/g, '').replace(/[IL]/g, '1').replace(/O/g, '0').replace(/U/g, 'V');
+export async function addRecovery(meta, password) {
+  const master = await unwrapMaster(meta, password, true);
+  const code = newRecoveryCode();
+  const w = await wrapMaster(master, normCode(code));
+  return { meta: { ...meta, recovery: { ...w, createdAt: Date.now() }, updatedAt: Date.now() }, code };
+}
+export async function removeRecovery(meta, password) {
+  await unwrapMaster(meta, password, false); // proves the password
+  const { recovery: _r, ...rest } = meta;
+  return { ...rest, updatedAt: Date.now() };
+}
+/** Forgotten password: the recovery code unlocks the master key, which gets a new password. */
+export async function recoverVault(meta, code, newPassword) {
+  if (!meta?.recovery) throw new Error(T('Nessun kit di recupero per questo archivio'));
+  let master;
+  try { master = await unwrapMaster(meta.recovery, normCode(code), true); }
+  catch { throw new Error(T('Codice di recupero errato')); }
+  const wrap = await wrapMaster(master, newPassword);
+  return { ...meta, ...wrap, updatedAt: Date.now() };
+}
+
+/* ---------- Decoy vault (password under duress) ----------
+ * meta.decoy holds a SECOND master key wrapped with the decoy password. Unlocking with that password opens
+ * only the items encrypted with the decoy key; the real items simply fail to decrypt and stay invisible.
+ * The real master key also keeps a copy of the decoy key (meta.decoy.byMain, encrypted with it), so the
+ * real vault recognises the decoy items and doesn't report them as damaged. */
+export async function createDecoy(meta, mainKey, mainPassword, decoyPassword) {
+  await unwrapMaster(meta, mainPassword, false);
+  if (decoyPassword === mainPassword) throw new Error(T('La password esca deve essere diversa da quella vera'));
+  const decoy = await subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+  const w = await wrapMaster(decoy, decoyPassword);
+  const raw = new Uint8Array(await subtle.exportKey('raw', decoy));
+  const byMain = await encryptJSON(mainKey, 'decoy-key', { raw: toB64(raw) });
+  const key = await subtle.importKey('raw', raw, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  raw.fill(0);
+  return { meta: { ...meta, decoy: { ...w, byMain, createdAt: Date.now() }, updatedAt: Date.now() }, key };
+}
+export async function decoyKeyFromMain(meta, mainKey) {
+  if (!meta?.decoy?.byMain) return null;
+  try {
+    const { raw } = await decryptJSON(mainKey, 'decoy-key', meta.decoy.byMain);
+    return subtle.importKey('raw', fromB64(raw), { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  } catch { return null; }
+}
+/** Unlock trying the real password and, if configured, the decoy one (both always derived: same timing). */
+export async function unlockAny(meta, password) {
+  const tries = [unwrapMaster(meta, password, false).then(k => ({ key: k, decoy: false }))];
+  if (meta?.decoy?.wrappedKey) tries.push(unwrapMaster(meta.decoy, password, false).then(k => ({ key: k, decoy: true })));
+  const res = await Promise.allSettled(tries);
+  const ok = res.find(r => r.status === 'fulfilled');
+  if (!ok) throw new Error(T('Password errata'));
+  return ok.value;
+}
+/** Change the decoy password while inside the decoy vault (the real one stays untouched). */
+export async function changeDecoyPassword(meta, oldPassword, newPassword) {
+  const k = await unwrapMaster(meta.decoy, oldPassword, true);
+  const w = await wrapMaster(k, newPassword);
+  return { ...meta, decoy: { ...meta.decoy, ...w }, updatedAt: Date.now() };
+}
+export async function removeDecoy(meta, mainPassword) {
+  await unwrapMaster(meta, mainPassword, false);
+  const { decoy: _d, ...rest } = meta;
+  return { ...rest, updatedAt: Date.now() };
+}
