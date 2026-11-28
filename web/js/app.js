@@ -33,6 +33,7 @@ import { initMedia } from './media.js';
 import { initTargets } from './targets.js';
 import { initAudio } from './audio.js';
 import { initWebClip } from './webclip.js';
+import { initSpaces } from './spaces.js';
 
 /* ---------- theme (light / dark / automatic) and platform ---------- */
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -267,41 +268,64 @@ async function loadItems() {
       bad++;
     }
   }
+  if (ext.spaces && !state.decoy) await ext.spaces.loadInto(state.items, state.revTimes);
   if (bad) toast(Tp(bad, '1 elemento non decifrabile (danneggiato o di un altro archivio)', '{0} elementi non decifrabili (danneggiati o di un altro archivio)'), 6000);
 }
 
+/* Where a record lives: the private vault (db + master key) or a shared notebook (spaces.js: its own
+ * database, storage and notebook key). Notes, notebooks and attachments of a shared notebook go there. */
+const spaceRt = sp => (sp && ext.spaces ? ext.spaces.route(sp) : null);
+const homeOf = r => (r ? { dbx: r.db, key: r.key } : { dbx: db, key: state.key });
+
 async function saveItem(obj) {
-  const { id, updatedAt: _u, ...payload } = obj;
+  const { id, updatedAt: _u, _space: _s, ...payload } = obj;
   const updatedAt = Date.now();
-  const enc = await C.encryptJSON(state.key, id, payload);
-  await db.putItem({ id, ...enc, updatedAt, deleted: false, dirty: true });
+  const sp = ext.spaces ? ext.spaces.target(obj) : null;
+  const dest = spaceRt(sp);
+  const { dbx, key } = homeOf(dest);
+  const enc = await C.encryptJSON(key, id, payload);
+  await dbx.putItem({ id, ...enc, updatedAt, deleted: false, dirty: true });
+  // moved between the private vault and a shared notebook: tombstone where it was
+  const prev = state.items.get(id);
+  const prevSp = prev?._space || null, nowSp = dest ? sp : null;
+  if (prev && prevSp !== nowSp) await homeOf(spaceRt(prevSp)).dbx.putItem({ id, iv: '', ct: '', updatedAt, deleted: true, dirty: true });
   const saved = { ...obj, updatedAt };
+  if (nowSp) saved._space = nowSp; else delete saved._space;
   state.items.set(id, saved);
+  if (nowSp || prevSp) scheduleSpaceSync();
   scheduleSync();
   return saved;
 }
 
 async function deleteItem(id) {
-  await db.putItem({ id, iv: '', ct: '', updatedAt: Date.now(), deleted: true, dirty: true }); // tombstone
+  const sp = state.items.get(id)?._space || ext.spaces?.targetRaw(id) || null;
+  await homeOf(spaceRt(sp)).dbx.putItem({ id, iv: '', ct: '', updatedAt: Date.now(), deleted: true, dirty: true }); // tombstone
   state.items.delete(id);
+  if (sp) scheduleSpaceSync();
   scheduleSync();
 }
 
 /** Save an encrypted item without keeping it in memory (versions, attachment chunks). */
 async function saveRaw(id, payload) {
-  const enc = await C.encryptJSON(state.key, id, payload);
-  await db.putItem({ id, ...enc, updatedAt: Date.now(), deleted: false, dirty: true });
+  const r = spaceRt(ext.spaces?.targetRaw(id));
+  const { dbx, key } = homeOf(r);
+  const enc = await C.encryptJSON(key, id, payload);
+  await dbx.putItem({ id, ...enc, updatedAt: Date.now(), deleted: false, dirty: true });
+  if (r) scheduleSpaceSync();
   scheduleSync();
 }
 async function loadRaw(id) {
-  let rec = await db.getItem(id);
+  const r = spaceRt(ext.spaces?.targetRaw(id));
+  const { dbx, key } = homeOf(r);
+  let rec = await dbx.getItem(id);
   if (rec?.stub) {
     // attachment piece not downloaded yet ("download when needed"): fetch it from the cloud now
-    if (!cloud.isConnected()) throw new Error(T('Allegato non ancora scaricato: collegati a {0} e riprova', cloud.label()));
-    rec = await fetchStub(rec);
+    const store = r ? r.store : cloud;
+    if (!store.isConnected()) throw new Error(T('Allegato non ancora scaricato: collegati a {0} e riprova', r ? store.label() : cloud.label()));
+    rec = await fetchStub(rec, r ? { db: r.db, drive: r.store } : {});
   }
   if (!rec || rec.deleted) return null;
-  return C.decryptJSON(state.key, id, rec);
+  return C.decryptJSON(key, id, rec);
 }
 
 /* ---------- keys of protected notes ----------
@@ -603,11 +627,12 @@ function renderSidebar() {
       el('span', { class: 'nb-label' },
         el('span', { class: 'nb-tog' + (kids.length ? '' : ' none'), title: closed ? T('Espandi') : T('Comprimi'),
           onclick: e => { e.stopPropagation(); if (kids.length) toggleNb(nb.id); } }, kids.length ? icon(closed ? 'chevron-right' : 'chevron-down', 13) : ''),
-        nbDot(nb), el('span', { class: 'nb-name' }, nb.name), lockIcon),
+        nbDot(nb), el('span', { class: 'nb-name' }, nb.name), lockIcon, nb.spaceRoot ? el('span', { class: 'nb-shared', title: T('Quaderno condiviso, cifrato end-to-end') }, icon('users', 12)) : null),
       active
         ? el('span', { class: 'nb-acts' },
             el('span', { class: 'count', title: T('Nuovo sottoquaderno'), onclick: e => { e.stopPropagation(); addNb(nb.id); } }, icon('plus', 14)),
             el('span', { class: 'count', title: T('Colore del quaderno'), onclick: e => { e.stopPropagation(); nbColorMenu(nb, e.currentTarget); } }, icon('palette', 14)),
+            el('span', { class: 'count', title: ext.spaces?.isShared(nb) ? T('Membri del quaderno condiviso') : T('Condividi il quaderno (cifrato end-to-end)'), onclick: e => { e.stopPropagation(); ext.spaces?.isShared(nb) ? ext.spaces.openMembers(ext.spaces.spaceOfNb(nb.id)) : ext.spaces?.share(nb); } }, icon('users', 14)),
             el('span', { class: 'count', title: T('Password del quaderno'), onclick: e => { e.stopPropagation(); nbPasswordMenu(nb); } }, icon('key', 14)),
             el('span', { class: 'count', title: T('Stampa / PDF del quaderno'), onclick: e => { e.stopPropagation(); ext.views?.printNotebook(nb.id); } }, icon('printer', 14)),
             el('span', { class: 'count', title: T('Rinomina'), onclick: e => { e.stopPropagation(); renameNb(nb); } }, icon('more', 14)),
@@ -1028,6 +1053,7 @@ async function renameNb(nb) {
   renderAll();
 }
 async function removeNb(nb) {
+  if (nb.spaceRoot) { await ext.spaces?.leave(nb.spaceRoot); return; }
   const inside = allNotes().filter(n => n.notebookId === nb.id);
   const kids = nbChildren(nb.id);
   const parent = nb.parentId && state.items.get(nb.parentId) ? nb.parentId : null;
@@ -1038,7 +1064,7 @@ async function removeNb(nb) {
   if (!confirm(T("Eliminare il quaderno \"{0}\"?", nb.name) +
     (inside.length ? T("\nLe sue {0} note passano in {1}.", inside.length, dest) : '') +
     (kids.length ? T("\nI suoi {0} sottoquaderni passano in {1}.", kids.length, dest) : ''))) return;
-  for (const k of kids) await saveItem({ ...k, parentId: parent });
+  for (const k of kids) { await saveItem({ ...k, parentId: parent }); await ext.spaces?.relocateTree(k.id); }
   for (const n of inside) await moveNote(n.id, parent, { quiet: true, force: true });
   await deleteItem(nb.id);
   state.nbKeys.delete(nb.id);
@@ -1056,6 +1082,7 @@ async function moveNote(id, nbId, { quiet = false, force = false } = {}) {
     const html = await plainOf(n);
     const fields = html == null ? {} : await contentFields(n, html, nbId);
     const saved = await saveItem({ ...n, notebookId: nbId || null, ...fields });
+    if ((n._space || null) !== (saved._space || null)) await ext.spaces.relocateExtras(id, n._space || null, saved._space || null);
     if (saved.protected && html != null) state.plainHtml.set(id, html); else if (!saved.protected) state.plainHtml.delete(id);
     if (id === state.currentId) { renderNbSelect(); $('#btn-notekey').classList.toggle('on', !!saved.protected); }
     if (!quiet) toast(T("Nota spostata in “{0}”", nbId ? nbPath(nbId) : T('Nessun quaderno')));
@@ -1107,6 +1134,7 @@ document.addEventListener('drop', async e => {
     if (target && nbSubtree(nbId).has(target)) { toast(T('Non puoi spostare un quaderno dentro un suo sottoquaderno')); return; }
     const nb = state.items.get(nbId);
     await saveItem({ ...nb, parentId: target });
+    await ext.spaces?.relocateTree(nbId);
     toast(target ? T("“{0}” spostato in “{1}”", nb.name, nbPath(target)) : T("“{0}” spostato al primo livello", nb.name));
     renderAll();
   }
@@ -2234,9 +2262,43 @@ function scheduleSync() {
 }
 setInterval(() => { if (state.key && cloud.isConnected()) doSync(); }, 120_000);
 
+/** Records changed by a sync: decrypt again and refresh the open note if it changed elsewhere. */
+async function reloadAfterSync() {
+  const cur = state.items.get(state.currentId);
+  await loadItems();
+  const fresh = state.items.get(state.currentId);
+  if (state.currentId && !fresh) closeEditor();
+  else if (fresh && cur && fresh.updatedAt !== cur.updatedAt && !state.saveTimer) {
+    state.plainHtml.delete(fresh.id); // content changed elsewhere: it must be decrypted again
+    await openNote(fresh.id);
+  }
+  renderAll();
+}
+
+/* ---------- sync of the shared notebooks (spaces.js), independent of the personal cloud ---------- */
+let spaceSyncTimer = null;
+function scheduleSpaceSync() { clearTimeout(spaceSyncTimer); spaceSyncTimer = setTimeout(() => syncSpaces(), 5000); }
+async function syncSpaces({ quiet = true } = {}) {
+  if (!ext.spaces || !state.key || state.decoy) return;
+  const key = state.key;
+  await flushSave();
+  const res = await ext.spaces.syncAll({ quiet });
+  if (!res || state.key !== key) return;
+  for (const rec of res.conflicts) {
+    try {
+      const r = ext.spaces.route(rec._space);
+      const obj = await C.decryptJSON(r.key, rec.id, rec);
+      if (obj.type !== 'note') continue;
+      await saveItem({ ...obj, conflictOf: rec.id, conflictAt: Date.now(), id: C.randomId(), updatedAt: rec.updatedAt });
+    } catch (ex) { console.warn('space conflict copy', ex); }
+  }
+  if (res.down || res.conflicts.length) await reloadAfterSync();
+  for (const rec of res.conflicts) { try { await autoMerge(rec.id, { quiet: true }); } catch (ex) { console.warn('space merge', ex); } }
+}
+
 async function doSync() {
   if (state.syncing || !state.key) return;
-  if (!cloud.isConnected()) { updateSyncStatus(); return; }
+  if (!cloud.isConnected()) { updateSyncStatus(); syncSpaces(); return; }
   state.syncing = true;
   updateSyncStatus(T('Drive: sincronizzazione…'));
   // The vault can be locked while the sync runs (auto-lock, app in the background): keep the key of
@@ -2262,15 +2324,7 @@ async function doSync() {
     if (!stillOpen()) return; // locked meanwhile: the data is saved, the interface is rebuilt at unlock
     if (res.down || res.conflicts.length) {
       state.meta = await db.getMeta('vault');
-      const cur = state.items.get(state.currentId);
-      await loadItems();
-      const fresh = state.items.get(state.currentId);
-      if (state.currentId && !fresh) closeEditor();
-      else if (fresh && cur && fresh.updatedAt !== cur.updatedAt && !state.saveTimer) {
-        state.plainHtml.delete(fresh.id); // content changed elsewhere: it must be decrypted again
-        await openNote(fresh.id);
-      }
-      renderAll();
+      await reloadAfterSync();
     }
     state.lastSyncAt = Date.now();
     // try to merge the conflicting notes automatically (only if no part was changed differently on both sides)
@@ -2281,6 +2335,7 @@ async function doSync() {
     updateSyncStatus(T("Drive: sincronizzato {0} (↑{1} ↓{2})", t, res.up, res.down));
     if (merged) toast(Tp(merged, '⇄ Una nota modificata su due dispositivi: modifiche unite automaticamente', '⇄ {0} note modificate su due dispositivi: modifiche unite automaticamente'), 6000);
     if (res.conflicts.length > merged) toast(Tp(res.conflicts.length - merged, '⚠ Una nota modificata su due dispositivi: aprila per scegliere la versione', '⚠ {0} note modificate su due dispositivi: aprile per scegliere la versione'), 7000);
+    syncSpaces();
   } catch (ex) {
     if (ex.message === 'DRIVE_AUTH') updateSyncStatus(T('Drive: sessione scaduta, premi Sincronizza'));
     else { updateSyncStatus(T('Drive: errore')); toast(ex.message, 7000); }
@@ -2288,6 +2343,8 @@ async function doSync() {
 }
 
 $('#btn-sync').addEventListener('click', async () => {
+  // only shared notebooks and no personal cloud configured: sync just those
+  if (!cloud.isConnected() && !cloudConfigured() && ext.spaces) { await syncSpaces({ quiet: false }); updateSyncStatus(); return; }
   try {
     if (!cloud.isConnected()) {
       await cloudConnect(true);
@@ -3447,7 +3504,7 @@ const api = {
   onUnlock: f => (ext.onUnlock ||= []).push(f),
   addInsertItems: f => (ext.insertItems ||= []).push(f),
   settingsBox: () => $('#dlg-settings form'),
-  afterUnlock: () => afterUnlock(), smsg: t => smsg(t), ext, copy: t => secureClip.copyText(t), renderExtras: () => { for (const f of ext.onNoteRender || []) f(); }, restoreFrom: p => restoreFrom(p), cloud, filestore, updateSyncStatus: t => updateSyncStatus(t), indexImages: (id, imgs) => indexImages(id, imgs), selectedImage: () => selectedImg, moveNote, nbColor, inlineAttImages, showAttImages, purgeNote, renderNoteBanners, conflictCopies,
+  afterUnlock: () => afterUnlock(), smsg: t => smsg(t), ext, db, syncSpaces: o => syncSpaces(o), reload: async () => { await loadItems(); renderAll(); }, copy: t => secureClip.copyText(t), renderExtras: () => { for (const f of ext.onNoteRender || []) f(); }, restoreFrom: p => restoreFrom(p), cloud, filestore, updateSyncStatus: t => updateSyncStatus(t), indexImages: (id, imgs) => indexImages(id, imgs), selectedImage: () => selectedImg, moveNote, nbColor, inlineAttImages, showAttImages, purgeNote, renderNoteBanners, conflictCopies,
   commands: () => [
     { label: 'Nuova nota', icon: 'plus', keys: 'Ctrl+Alt+N', run: () => newNote(), alias: 'new note crea' },
     { label: 'Nuova nota da un modello…', icon: 'files', run: () => openNewMenu(), alias: 'template' },
@@ -3489,5 +3546,6 @@ ext.media = initMedia(api);
 ext.targets = initTargets(api);
 ext.audio = initAudio(api);
 ext.webclip = initWebClip(api);
+ext.spaces = initSpaces(api);
 
 init();

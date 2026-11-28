@@ -34,8 +34,8 @@ export const available = kind => !!KINDS[kind] && (!KINDS[kind].desktopOnly || i
 const CFG = kind => 'sc.store.' + kind;
 export function getConfig(kind) { try { return JSON.parse(localStorage.getItem(CFG(kind)) || 'null') || {}; } catch { return {}; } }
 export function setConfig(kind, cfg) { localStorage.setItem(CFG(kind), JSON.stringify(cfg)); }
-export function configured(kind) {
-  const c = getConfig(kind);
+export function configured(kind, cfg = null) {
+  const c = cfg || getConfig(kind);
   if (kind === 'webdav') return !!c.url;
   if (kind === 'folder') return isDesktop ? !!c.path : !!c.picked;
   if (kind === 's3') return !!(c.endpoint && c.bucket && c.key && c.secret);
@@ -221,11 +221,12 @@ export function makeStore(kind, cfgOverride = null) {
   const be = () => BACKENDS[kind](cfgOverride || getConfig(kind));
   return {
     kind,
+    label: () => T(KINDS[kind].label),
     isConnected: () => connected,
     disconnect() { connected = false; },
     async connect(interactive = true) {
       if (!available(kind)) throw new Error(T('{0} è disponibile solo nell\'app desktop', T(KINDS[kind].label)));
-      if (!configured(kind)) throw new Error(T('Configura prima {0} nelle impostazioni', T(KINDS[kind].label)));
+      if (!configured(kind, cfgOverride)) throw new Error(T('Configura prima {0} nelle impostazioni', T(KINDS[kind].label)));
       await be().test(interactive);
       connected = true;
     },

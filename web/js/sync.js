@@ -4,22 +4,22 @@
 // the local version is returned as a "conflict" and the app keeps it for comparison.
 // Deletions are "tombstones" (deleted: true) so they propagate to the other devices.
 
-import * as db from './db.js';
-import * as drive from './cloud.js';
+import { mainDb } from './db.js';
+import * as cloud from './cloud.js';
 import { t as T } from './i18n.js';
 
 const itemName = id => `item-${id}.json`;
 const strip = ({ id, iv, ct, updatedAt, deleted }) => ({ id, iv, ct, updatedAt, deleted: !!deleted });
 
 /** Download the vault metadata from Drive (to restore on a new device). */
-export async function fetchRemoteVault() {
+export async function fetchRemoteVault(drive = cloud) {
   const files = await drive.listFiles();
   const f = files.find(x => x.name === 'vault.json');
   return f ? drive.download(f.id) : null;
 }
 
 /** Download an attachment piece left as a "stub" by a sync with lazyAttachments (see below). */
-export async function fetchStub(rec) {
+export async function fetchStub(rec, { db = mainDb, drive = cloud } = {}) {
   const remote = await drive.download(rec.remote);
   const fresh = { ...strip(remote), dirty: false };
   const cur = await db.getItem(rec.id);
@@ -32,7 +32,7 @@ export async function fetchStub(rec) {
  * "stubs" { id, updatedAt, remote, stub: true } and downloaded only when an image or PDF is opened.
  * Without it, stubs left by earlier syncs are downloaded now.
  */
-export async function sync({ lazyAttachments = false } = {}) {
+export async function sync({ lazyAttachments = false, db = mainDb, drive = cloud } = {}) {
   const meta = await db.getMeta('vault');
   if (!meta) throw new Error(T('Nessun archivio locale'));
   const files = await drive.listFiles();
