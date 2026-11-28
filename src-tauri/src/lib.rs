@@ -21,6 +21,8 @@
 mod browsers;
 mod clipboard;
 mod i18n;
+mod folder;
+mod net;
 mod oauth;
 mod screen;
 #[cfg(desktop)]
@@ -219,6 +221,33 @@ async fn capture_screen(app: tauri::AppHandle) -> Result<String, String> {
         .map_err(|e| e.to_string())?
 }
 
+/// HTTP request for WebDAV / S3 sync (see net.rs). Body and response body in base64.
+#[tauri::command]
+async fn http_request(method: String, url: String, headers: Vec<(String, String)>, body: Option<String>) -> Result<net::HttpResponse, String> {
+    tauri::async_runtime::spawn_blocking(move || net::request(&method, &url, &headers, body.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// "Local folder" sync target (see folder.rs).
+#[tauri::command]
+async fn folder_op(op: String, dir: String, name: Option<String>, text: Option<String>) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let name = name.unwrap_or_default();
+        match op.as_str() {
+            "ensure" => folder::ensure(&dir).map(|_| serde_json::Value::Null),
+            "exists" => Ok(serde_json::Value::Bool(folder::exists(&dir))),
+            "list" => folder::list(&dir).map(|v| serde_json::json!(v)),
+            "read" => folder::read(&dir, &name).map(serde_json::Value::String),
+            "write" => folder::write(&dir, &name, &text.unwrap_or_default()).map(|_| serde_json::Value::Null),
+            "remove" => folder::remove(&dir, &name).map(|_| serde_json::Value::Null),
+            _ => Err("unknown operation".into()),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Language of native messages ("it" or "en"), set by the interface at startup.
 #[tauri::command]
 fn set_lang(app: tauri::AppHandle, lang: String) {
@@ -294,6 +323,7 @@ pub fn run() {
 
     builder
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             #[cfg(desktop)]
@@ -332,6 +362,8 @@ pub fn run() {
             set_quick_shortcut,
             set_clip_shortcut,
             capture_screen,
+            http_request,
+            folder_op,
             set_lang,
             set_close_to_tray,
             update_check,

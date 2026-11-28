@@ -166,3 +166,8 @@ dialog.ink-dlg[open], dialog.scan-dlg[open], dialog.clip-dlg[open] { display: fl
 .clip-bar span { margin-right: auto; }
 .clip-wrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #000; }
 .clip-cv { max-width: 100%; max-height: 100%; cursor: crosshair; touch-action: none; }
+
+/* ---------- sync targets ---------- */
+.cloud-store .row.tight { display: flex; gap: 8px; align-items: center; }
+.cloud-store .row.tight input { flex: 1; min-width: 0; }
+.web-store-note { margin: -6px 0 10px; }

@@ -4,6 +4,7 @@ import * as db from './db.js';
 import * as drive from './drive.js';
 import * as onedrive from './onedrive.js';
 import * as cloud from './cloud.js';
+import * as filestore from './filestore.js';
 import { sync, fetchRemoteVault, fetchStub } from './sync.js';
 import { recognize, terminate as ocrTerminate } from './ocr.js';
 import { initBlocks } from './blocks.js';
@@ -29,6 +30,7 @@ import { initTasks } from './tasks.js';
 import { initRecovery } from './recovery.js';
 import { initViews } from './views.js';
 import { initMedia } from './media.js';
+import { initTargets } from './targets.js';
 
 /* ---------- theme (light / dark / automatic) and platform ---------- */
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -126,12 +128,13 @@ const settings = {
 /* ---------- cloud service (Google Drive / OneDrive) ---------- */
 /** Sign in to the chosen service. interactive=false: only silent renewal. */
 function cloudConnect(interactive) {
+  if (cloud.isStore(cloud.provider())) return cloud.connectStore(interactive);
   return cloud.provider() === 'onedrive'
     ? onedrive.connect({ clientId: settings.msClientId, tenant: settings.msTenant, scope: settings.msScope }, interactive)
     : drive.connect(settings.clientId, interactive, settings.clientSecret);
 }
-const cloudConfigured = () => (cloud.provider() === 'onedrive' ? !!settings.msClientId : !!settings.clientId);
-const signInMsg = () => (drive.isDesktop ? T('Completa l\'accesso nel browser che si è aperto…') : T('Connessione a {0}…', cloud.label()));
+const cloudConfigured = () => (cloud.isStore(cloud.provider()) ? filestore.configured(cloud.provider()) : cloud.provider() === 'onedrive' ? !!settings.msClientId : !!settings.clientId);
+const signInMsg = () => (cloud.isStore(cloud.provider()) ? T('Connessione a {0}…', cloud.label()) : drive.isDesktop ? T('Completa l\'accesso nel browser che si è aperto…') : T('Connessione a {0}…', cloud.label()));
 
 /* ---------- UI helpers ---------- */
 function show(name) {
@@ -419,6 +422,7 @@ async function restoreFrom(p) {
     }
     cloud.setProvider(p);
     $('#sync-name').textContent = cloud.label();
+    if (cloud.isStore(p) && !filestore.configured(p)) throw new Error(T('Configura prima {0}', cloud.label(p)));
     err.textContent = signInMsg();
     await cloudConnect(true);
     settings.driveLinked = true;
@@ -2317,9 +2321,10 @@ $('#ms-client-id').addEventListener('change', e => { settings.msClientId = e.tar
 $('#ms-tenant').addEventListener('change', e => { settings.msTenant = e.target.value; });
 $('#ms-scope').addEventListener('change', e => { settings.msScope = e.target.value; });
 function showCloudFields() {
-  const od = $('#cloud-provider').value === 'onedrive';
-  $('.cloud-google').hidden = od;
-  $('.cloud-onedrive').hidden = !od;
+  const p = $('#cloud-provider').value;
+  $('.cloud-google').hidden = p !== 'google';
+  $('.cloud-onedrive').hidden = p !== 'onedrive';
+  ext.targets?.show(p);
   $('#btn-connect').textContent = T('Collega {0}', cloud.label($('#cloud-provider').value));
 }
 /** Switch service: disconnect the old one and mark every record to upload, so the whole vault moves. */
@@ -2379,6 +2384,7 @@ $('#btn-connect').addEventListener('click', async () => {
       settings.msTenant = $('#ms-tenant').value;
       settings.msScope = $('#ms-scope').value;
     }
+    if (cloud.isStore(cloud.provider())) ext.targets.save(cloud.provider());
     smsg(signInMsg());
     await cloudConnect(true);
     settings.driveLinked = true;
@@ -3428,7 +3434,7 @@ const api = {
   onUnlock: f => (ext.onUnlock ||= []).push(f),
   addInsertItems: f => (ext.insertItems ||= []).push(f),
   settingsBox: () => $('#dlg-settings form'),
-  afterUnlock: () => afterUnlock(), smsg: t => smsg(t), ext, indexImages: (id, imgs) => indexImages(id, imgs), selectedImage: () => selectedImg, moveNote, nbColor, inlineAttImages, showAttImages, purgeNote, renderNoteBanners, conflictCopies,
+  afterUnlock: () => afterUnlock(), smsg: t => smsg(t), ext, restoreFrom: p => restoreFrom(p), cloud, filestore, updateSyncStatus: t => updateSyncStatus(t), indexImages: (id, imgs) => indexImages(id, imgs), selectedImage: () => selectedImg, moveNote, nbColor, inlineAttImages, showAttImages, purgeNote, renderNoteBanners, conflictCopies,
   commands: () => [
     { label: 'Nuova nota', icon: 'plus', keys: 'Ctrl+Alt+N', run: () => newNote(), alias: 'new note crea' },
     { label: 'Nuova nota da un modello…', icon: 'files', run: () => openNewMenu(), alias: 'template' },
@@ -3467,5 +3473,6 @@ ext.tasks = initTasks(api);
 ext.recovery = initRecovery(api);
 ext.views = initViews(api);
 ext.media = initMedia(api);
+ext.targets = initTargets(api);
 
 init();
