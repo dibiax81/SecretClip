@@ -15,6 +15,37 @@ them to the release: `SecretClip_<version>_universal.dmg` (macOS), the Windows i
 Without a tag, *Actions → Build Windows / Build macOS / Build Linux → Run workflow* gives the same files as artifacts.
 Linux: `SecretClip_<version>_amd64.AppImage` and `.deb`.
 
+## What's new in 0.4.0
+
+Inspired by Joplin, Evernote and OneNote.
+
+**Organisation and search**
+- **Command palette / Go to…** (Ctrl+K, commands with Ctrl+Shift+P): notes, notebooks, tags, saved searches and commands with fuzzy search. `>` commands only, `#` tags, `@` notebooks.
+- **Tasks**: every checklist item of every note in one view, grouped by due date (write `@31/12`, `@31/12/2026` or `@2026-12-31` in the item). Tick from here, add on the fly.
+- **Unlinked mentions**: under the backlinks, the notes that mention the title without a link, with a button to turn the mention into a link.
+- **Home**: greeting, encrypted scratch pad, tasks due, recent, pinned notes and reminders.
+- **Sub-pages** (OneNote): ⋯ → New sub-page / Sub-page of…; indented and collapsible in the list, with a breadcrumb at the top of the note.
+- **Link graph** of the notes (and sub-pages).
+- **Edit as Markdown** (special elements stay intact), **print/PDF of a whole notebook**, **location** of a note, **custom CSS**.
+
+**Security**
+- **Recovery kit**: 32-character code + QR to print; on the lock screen “Forgot your password?” lets you set a new one (Argon2id, same master key).
+- **Decoy vault**: a second password opens a harmless vault; the real notes stay invisible. It protects against someone looking at the screen, not against forensic analysis of the files.
+- **Self-destructing notes** at a chosen time, on every device; **expiry of `.scnote` files**.
+- **Breach check** with Have I Been Pwned (k-anonymity: only 5 characters of the SHA-1 fingerprint leave the device).
+
+**Images, drawing, capture**
+- **Annotate images** (right click): pen, highlighter, arrows, boxes, text, blur of sensitive data, crop.
+- **Hand drawing** with pen pressure; strokes stay editable.
+- **Document scanner**: camera or photo, page edges found automatically (adjustable corners), perspective correction, filters (enhanced, grey, B/W), several pages → one PDF with OCR.
+- **Screen clip**: native capture on Windows/macOS with a global shortcut (default Ctrl+Alt+S); elsewhere from the Insert menu.
+- **Audio notes**: encrypted recording with a player; **on-device transcription with Whisper** (the ONNX engine is downloaded once and checked with SHA-256), clickable timestamps, searchable text.
+
+**Sync and sharing**
+- New targets: **WebDAV/Nextcloud**, **local folder** (Syncthing, Dropbox, iCloud…) and **S3-compatible** (AWS, B2, R2, MinIO). WebDAV and S3 in the desktop app; the folder also in the browser (Chrome/Edge).
+- **End-to-end encrypted shared notebooks**: ⋯ on the notebook → Share. Every person has an invite code (public key) with a fingerprint to compare; the notebook key is encrypted for each member; the files live in a common folder (WebDAV, synced folder or S3). Removing a member doesn't revoke what they already have: for a clean cut, create a new shared notebook.
+- **Web clipper**: extension for Chrome/Edge/Firefox in [`clipper/`](clipper/README.md) (article, selection, page, screenshot, link, context menu). It sends only to the desktop app on `127.0.0.1`, with a pairing code (Settings → Web clipper).
+
 ## What's new in 0.3.0
 - **Resizable columns**: drag the handle between sidebar, note list and editor (double-click = default width).
 - **Note list**: sort by modified/created date or title; **multiple selection** (Ctrl/⌘+click, Shift+click) to move,

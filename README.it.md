@@ -15,6 +15,37 @@ alla release: `SecretClip_<versione>_universal.dmg` (macOS), gli installer Windo
 Senza tag, *Actions → Build Windows / Build macOS / Build Linux → Run workflow* produce gli stessi file come artifact.
 Linux: `SecretClip_<versione>_amd64.AppImage` e `.deb`.
 
+## Novità della 0.4.0
+
+Ispirate a Joplin, Evernote e OneNote.
+
+**Organizzazione e ricerca**
+- **Palette comandi / Vai a…** (Ctrl+K, comandi con Ctrl+Shift+P): note, quaderni, tag, ricerche salvate e comandi con ricerca fuzzy. `>` solo comandi, `#` tag, `@` quaderni.
+- **Attività**: tutte le voci delle liste di controllo di tutte le note in una vista, raggruppate per scadenza (scrivi `@31/12`, `@31/12/2026` o `@2026-12-31` nella voce). Spunta da qui, campo per aggiungere al volo.
+- **Menzioni senza collegamento**: sotto i backlink, le note che citano il titolo senza link, con un pulsante per trasformare la citazione in collegamento.
+- **Home**: saluto, appunti veloci cifrati, attività in scadenza, note recenti, fissate e promemoria.
+- **Sotto-pagine** (OneNote): ⋯ → Nuova sotto-pagina / Sotto-pagina di…; rientrate e comprimibili nell'elenco, con percorso in cima alla nota.
+- **Grafo dei collegamenti** tra le note (e le sotto-pagine).
+- **Modifica in Markdown** della nota (gli elementi speciali restano intatti), **stampa/PDF di un quaderno intero**, **posizione** della nota, **CSS personalizzato**.
+
+**Sicurezza**
+- **Kit di recupero**: codice di 32 caratteri + QR da stampare; nella schermata di blocco “Password dimenticata?” permette di sceglierne una nuova (Argon2id, la stessa chiave principale).
+- **Archivio esca**: una seconda password apre un archivio innocuo; le note vere restano invisibili. Protegge da chi guarda lo schermo, non da un'analisi forense dei file.
+- **Note ad autodistruzione** a un'ora scelta, su tutti i dispositivi; **scadenza dei file `.scnote`**.
+- **Controllo violazioni** con Have I Been Pwned (k-anonymity: escono solo 5 caratteri dell'impronta SHA-1).
+
+**Immagini, disegno, cattura**
+- **Annota le immagini** (clic destro): penna, evidenziatore, frecce, riquadri, testo, sfocatura dei dati sensibili, ritaglio.
+- **Disegno a mano** con la pressione della penna; i tratti restano modificabili.
+- **Scanner di documenti**: fotocamera o foto, bordi del foglio trovati da soli (angoli regolabili), correzione prospettica, filtri (migliorata, grigi, B/N), più pagine → un PDF con OCR.
+- **Ritaglio dello schermo**: su Windows/macOS cattura nativa con la scorciatoia globale (predefinita Ctrl+Alt+S); altrove dal menu Inserisci.
+- **Note audio**: registrazione cifrata con lettore; **trascrizione con Whisper sul dispositivo** (il motore ONNX viene scaricato una volta e verificato con SHA-256), timestamp cliccabili, testo ricercabile.
+
+**Sincronizzazione e condivisione**
+- Nuove destinazioni: **WebDAV/Nextcloud**, **cartella locale** (Syncthing, Dropbox, iCloud…) e **S3 compatibile** (AWS, B2, R2, MinIO). WebDAV e S3 nell'app desktop; la cartella anche nel browser (Chrome/Edge).
+- **Quaderni condivisi cifrati end-to-end**: ⋯ sul quaderno → Condividi. Ogni persona ha un codice di invito (chiave pubblica) con impronta da confrontare; la chiave del quaderno è cifrata per ogni membro; i file stanno in una cartella comune (WebDAV, cartella sincronizzata o S3). Togliere un membro non revoca ciò che ha già: per un taglio netto si crea un nuovo quaderno condiviso.
+- **Web clipper**: estensione per Chrome/Edge/Firefox nella cartella [`clipper/`](clipper/README.md) (articolo, selezione, pagina, screenshot, link, menu contestuale). La manda solo all'app desktop su `127.0.0.1`, con codice di abbinamento (Impostazioni → Web clipper).
+
 ## Novità della 0.3.0
 - **Colonne ridimensionabili**: trascina la maniglia tra barra laterale, elenco e editor (doppio clic = larghezza iniziale).
 - **Elenco delle note**: ordinamento per data di modifica/creazione o titolo; **selezione multipla** (Ctrl/⌘+clic,
