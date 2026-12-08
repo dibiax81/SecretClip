@@ -251,7 +251,7 @@ Open http://localhost:8765. You need an HTTP server: opening `index.html` as a f
     never / immediately / after 30 s / 1 min (default) / 5 min. It doesn't fire while you pick a photo or a file
   - Auto-lock on inactivity, as before
 - **Import and export** (Settings → Backup, import and export):
-  - **⬇ Encrypted backup (.zip)**: the whole vault (notes, versions, attachments), restored with the same password
+  - **⬇ Encrypted backup (.zip)**: the whole vault (notes, versions, attachments), restored with the same password: on a new device from the first screen with *Open a backup saved on this device…*, into an open vault with *Import…*
   - **⬇ Export to Markdown** (NOT encrypted, asks for confirmation): one folder per notebook, front matter with title, tags,
     dates and reminder, images and PDFs in `_resources/`, links between notes as relative links, `- [ ]` lists, tables,
     ```` ``` ```` code, `$$` formulas, ```` ```mermaid ```` diagrams. Protected notes still locked are skipped

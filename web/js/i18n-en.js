@@ -1166,4 +1166,9 @@ export default {
   "🛟 Proteggiti dalla password dimenticata": "🛟 Protect yourself against a forgotten password",
   "Se dimentichi la password <b>nessuno</b> può aprire le tue note, nemmeno lo sviluppatore. Il <b>kit di recupero</b> è un codice da stampare e conservare lontano dal computer: ti permette di scegliere una nuova password. Ci vuole un minuto.": "If you forget your password <b>nobody</b> can open your notes, not even the developer. The <b>recovery kit</b> is a code to print and keep away from your computer: it lets you choose a new password. It takes a minute.",
   "Crea il kit ora": "Create the kit now",
+  "Su questo dispositivo esiste già un archivio": "A vault already exists on this device",
+  "Lettura del backup…": "Reading the backup…",
+  "Il file non è un backup di SecretClip: serve il .zip (o .json) creato con «Backup cifrato».": "This file is not a SecretClip backup: use the .zip (or .json) made with “Encrypted backup”.",
+  "Backup aperto ({0}): inserisci la password dell'archivio di quel backup.": "Backup opened ({0}): enter the vault password of that backup.",
+  "Apri un backup salvato su questo dispositivo…": "Open a backup saved on this device…",
 };

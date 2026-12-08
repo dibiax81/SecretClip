@@ -255,7 +255,7 @@ Apri http://localhost:8765. Serve un server HTTP: aprendo `index.html` come file
     mai / subito / dopo 30 s / 1 min (predefinito) / 5 min. Non scatta mentre scegli una foto o un file
   - Blocco per inattività, come prima
 - **Import ed export** (Impostazioni → Backup, import ed export):
-  - **⬇ Backup cifrato (.zip)**: tutto l'archivio (note, versioni, allegati), si ripristina con la stessa password
+  - **⬇ Backup cifrato (.zip)**: tutto l'archivio (note, versioni, allegati), si ripristina con la stessa password: su un dispositivo nuovo dalla schermata iniziale con *Apri un backup salvato su questo dispositivo…*, in un archivio già aperto con *Importa…*
   - **⬇ Esporta in Markdown** (NON cifrato, con conferma): una cartella per quaderno, front matter con titolo, tag, date e
     promemoria, immagini e PDF in `_resources/`, link tra note come link relativi, liste `- [ ]`, tabelle, ```` ``` ````
     codice, `$$` formule, ```` ```mermaid ```` diagrammi. Le note protette ancora bloccate vengono saltate

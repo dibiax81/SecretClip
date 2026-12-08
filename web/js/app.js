@@ -461,11 +461,44 @@ async function restoreFrom(p) {
     state.meta = remote;
     err.textContent = '';
     show('lock');
+    ext.recovery?.refreshLock();
     toast(T('Archivio trovato: inserisci la password per sbloccarlo'));
   } catch (ex) { err.textContent = ex.message; }
 }
 $('#btn-restore').addEventListener('click', () => restoreFrom('google'));
 $('#btn-restore-ms').addEventListener('click', () => restoreFrom('onedrive'));
+
+/* First-run screen: open an encrypted backup (.zip / .json from "Settings → Encrypted backup") saved on this device.
+ * The backup becomes the vault as it was: same password, same kit, same notes. Only offered while no vault exists
+ * here, so it never replaces one. (Inside an open vault, Import only accepts backups of that same vault.) */
+async function restoreFromFile(file) {
+  const err = $('#setup-error');
+  try {
+    if (await db.getMeta('vault')) throw new Error(T('Su questo dispositivo esiste già un archivio'));
+    err.textContent = T('Lettura del backup…');
+    const data = (await importers.parseFiles([file])).backups[0];
+    if (data?.app !== 'secretclip' || !data.meta?.vaultId || !Array.isArray(data.items)) {
+      throw new Error(T('Il file non è un backup di SecretClip: serve il .zip (o .json) creato con «Backup cifrato».'));
+    }
+    // items first, then the vault header: if something stops halfway, the setup screen simply shows again
+    await db.putItems(data.items.map(({ id, iv, ct, updatedAt, deleted }) => ({ id, iv, ct, updatedAt, deleted, dirty: true })));
+    await db.setMeta('vault', data.meta);
+    state.meta = data.meta;
+    err.textContent = '';
+    show('lock');
+    refreshBioUi();
+    ext.recovery?.refreshLock();
+    $('#unlock-pass').focus();
+    toast(T('Backup aperto ({0}): inserisci la password dell\'archivio di quel backup.', fmtDate(data.exportedAt || Date.now())), 6000);
+  } catch (ex) { err.textContent = ex.message; }
+}
+{
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.zip,.json,application/zip,application/json', hidden: true });
+  input.addEventListener('change', () => { const f = input.files[0]; input.value = ''; if (f) restoreFromFile(f); });
+  const btn = el('button', { type: 'button', class: 'vault-ghost', id: 'btn-restore-file', onclick: () => input.click() },
+    icon('folder-input', 18), el('span', {}, T('Apri un backup salvato su questo dispositivo…')));
+  $('#setup-error').before(btn, input);
+}
 
 $('#form-unlock').addEventListener('submit', async e => {
   e.preventDefault();
