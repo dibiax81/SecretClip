@@ -4,6 +4,8 @@
 
 *English · [Italiano](README.it.md)*
 
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-☕%20Buy%20me%20a%20coffee-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/dibiax81)
+
 A notes app with rich text, images, OCR, notebooks and search. Everything is encrypted **on the device**
 before it touches the disk or the cloud (Google Drive or Microsoft OneDrive). The same code (`web/`) runs:
 - as a **desktop app for Windows and macOS** (Tauri): installer / `.dmg`, no server to start;
@@ -36,7 +38,7 @@ Inspired by Joplin, Evernote and OneNote.
 - **Edit as Markdown** (special elements stay intact), **print/PDF of a whole notebook**, **location** of a note, **custom CSS**.
 
 **Security**
-- **Recovery kit**: 32-character code + QR to print; on the lock screen “Forgot your password?” lets you set a new one (Argon2id, same master key).
+- **Recovery kit**: 32-character code + QR to print; on the lock screen “Forgot your password?” lets you set a new one (Argon2id, same master key). It is offered right after the vault is created, and the sidebar reminds you until it exists (“Later” hides the reminder for 7 days).
 - **Decoy vault**: a second password opens a harmless vault; the real notes stay invisible. It protects against someone looking at the screen, not against forensic analysis of the files.
 - **Self-destructing notes** at a chosen time, on every device; **expiry of `.scnote` files**.
 - **Breach check** with Have I Been Pwned (k-anonymity: only 5 characters of the SHA-1 fingerprint leave the device).

@@ -1159,4 +1159,11 @@ export default {
   "Comando": "Command",
   "Ricerca salvata": "Saved search",
   "Sotto-pagina": "Sub-page",
+  "Nessun kit di recupero: se dimentichi la password, le note sono perse.": "No recovery kit: if you forget your password, your notes are lost.",
+  "Crea il kit": "Create the kit",
+  "Ricordamelo tra 7 giorni": "Remind me in 7 days",
+  "Più tardi": "Later",
+  "🛟 Proteggiti dalla password dimenticata": "🛟 Protect yourself against a forgotten password",
+  "Se dimentichi la password <b>nessuno</b> può aprire le tue note, nemmeno lo sviluppatore. Il <b>kit di recupero</b> è un codice da stampare e conservare lontano dal computer: ti permette di scegliere una nuova password. Ci vuole un minuto.": "If you forget your password <b>nobody</b> can open your notes, not even the developer. The <b>recovery kit</b> is a code to print and keep away from your computer: it lets you choose a new password. It takes a minute.",
+  "Crea il kit ora": "Create the kit now",
 };

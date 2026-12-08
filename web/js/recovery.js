@@ -71,6 +71,7 @@ export function initRecovery(api) {
     for (const l of dcFs.querySelectorAll('.dc-new')) l.hidden = !!dc;
     $('#btn-decoy-create').hidden = !!dc;
     $('#btn-decoy-remove').hidden = !dc;
+    refreshNudge();
   }
   $('#btn-settings').addEventListener('click', () => { refreshSettings(); });
 
@@ -139,6 +140,59 @@ export function initRecovery(api) {
     window.addEventListener('afterprint', done);
     setTimeout(() => { window.print(); setTimeout(done, 500); }, 50);
   }
+
+  /* ---------- nudges: offer the kit right after the vault is created, and a sidebar reminder until it exists ----------
+   * A forgotten password without a kit means the notes are lost for good, and the kit is easy to overlook in the
+   * settings. "Later" in the sidebar hides the reminder for 7 days on this device. Never shown inside the decoy vault. */
+  const SNOOZE_KEY = 'secretclip.recoveryNudgeSnooze';
+  const snoozedUntil = () => { try { return Number(localStorage.getItem(SNOOZE_KEY)) || 0; } catch { return 0; } };
+  const snooze = days => { try { localStorage.setItem(SNOOZE_KEY, String(Date.now() + days * 86_400_000)); } catch { /* storage unavailable */ } refreshNudge(); };
+  const nudge = el('div', { class: 'rec-nudge', hidden: true, role: 'status' },
+    el('div', { class: 'rec-nudge-text' }, icon('life-buoy', 16),
+      el('span', {}, T('Nessun kit di recupero: se dimentichi la password, le note sono perse.'))),
+    el('div', { class: 'rec-nudge-actions' },
+      el('button', { type: 'button', class: 'small primary', onclick: () => kitDialog() }, T('Crea il kit')),
+      el('button', { type: 'button', class: 'small', title: T('Ricordamelo tra 7 giorni'), onclick: () => snooze(7) }, T('Più tardi'))));
+  $('#btn-sync').before(nudge);
+  async function refreshNudge() {
+    const meta = state.key ? await db.getMeta('vault') : null;
+    nudge.hidden = !meta || !!meta.recovery || !!state.decoy || snoozedUntil() > Date.now();
+  }
+  async function makeKit(password) {
+    try {
+      const { meta, code } = await C.addRecovery(await db.getMeta('vault'), password);
+      await saveMeta(meta);
+      await refreshSettings();
+      return { meta, code };
+    } catch (ex) { throw new Error(ex.message === T('Password errata') ? T('Password dell\'archivio errata') : ex.message); }
+  }
+  /** Dialog that creates the kit. With `password` (just after the vault is created) it does not ask for it again. */
+  function kitDialog(password = null) {
+    const inputs = embeds.openDialog({
+      title: T('🛟 Proteggiti dalla password dimenticata'),
+      help: T('Se dimentichi la password <b>nessuno</b> può aprire le tue note, nemmeno lo sviluppatore. Il <b>kit di recupero</b> è un codice da stampare e conservare lontano dal computer: ti permette di scegliere una nuova password. Ci vuole un minuto.'),
+      fields: password ? [] : [{ name: 'pass', label: T('Password dell\'archivio'), type: 'password' }],
+      buttons: [
+        { label: T('Più tardi'), fn: () => { password = null; } },
+        { label: T('Crea il kit ora'), cls: 'primary', fn: async i => {
+          const pw = password || i.pass?.value;
+          if (!pw) throw new Error(T('Scrivi la password dell\'archivio'));
+          const kit = await makeKit(pw);
+          password = null;
+          if (i.pass) i.pass.value = '';
+          setTimeout(() => showKit(kit.code, kit.meta), 0); // reopen the shared dialog with the code once this one closes
+        } },
+      ],
+    });
+    if (inputs.pass) inputs.pass.autocomplete = 'current-password';
+  }
+  /** Called right after a new vault is created. */
+  async function offerKit(password) {
+    if (state.decoy || (await db.getMeta('vault'))?.recovery) return;
+    kitDialog(password);
+  }
+  api.onUnlock(() => refreshNudge());
+  api.onLock?.(() => { nudge.hidden = true; });
 
   /* ---------- lock screen: "Forgot your password?" ---------- */
   const forgot = el('button', { type: 'button', class: 'vault-ghost forgot-btn', hidden: true, onclick: () => recoverDialog() }, icon('life-buoy', 16), el('span', {}, T('Password dimenticata?')));
@@ -300,5 +354,5 @@ export function initRecovery(api) {
     { label: 'Kit di recupero', icon: 'life-buoy', run: () => { $('#btn-settings').click(); setTimeout(() => recFs.scrollIntoView({ block: 'center' }), 100); }, alias: 'recovery' },
   ]);
 
-  return { refreshLock, refreshSettings, setExpiry };
+  return { refreshLock, refreshSettings, setExpiry, offerKit, refreshNudge };
 }

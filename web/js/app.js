@@ -432,6 +432,7 @@ $('#form-create').addEventListener('submit', async e => {
   await afterUnlock();
   if (!notebooks().length) await saveItem({ id: C.randomId(), type: 'notebook', name: T('Generale') });
   renderAll();
+  ext.recovery?.offerKit(p1).catch(ex => console.warn('recovery offer', ex)); // a forgotten password without a kit loses everything
 });
 
 async function restoreFrom(p) {

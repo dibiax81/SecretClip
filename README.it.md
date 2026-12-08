@@ -4,6 +4,8 @@
 
 *[English](README.md) · Italiano*
 
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-☕%20Offrimi%20un%20caffè-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/dibiax81)
+
 App per appunti con testo formattato, immagini, OCR, quaderni e ricerca. Tutto viene cifrato
 **sul dispositivo** prima di toccare il disco o il cloud (Google Drive o Microsoft OneDrive). Lo stesso codice (`web/`) gira:
 - come **app desktop per Windows e macOS** (Tauri): installer / `.dmg`, nessun server da lanciare;
@@ -37,7 +39,7 @@ Ispirate a Joplin, Evernote e OneNote.
 - **Modifica in Markdown** della nota (gli elementi speciali restano intatti), **stampa/PDF di un quaderno intero**, **posizione** della nota, **CSS personalizzato**.
 
 **Sicurezza**
-- **Kit di recupero**: codice di 32 caratteri + QR da stampare; nella schermata di blocco “Password dimenticata?” permette di sceglierne una nuova (Argon2id, la stessa chiave principale).
+- **Kit di recupero**: codice di 32 caratteri + QR da stampare; nella schermata di blocco “Password dimenticata?” permette di sceglierne una nuova (Argon2id, la stessa chiave principale). Viene proposto subito dopo la creazione dell'archivio e la barra laterale lo ricorda finché non esiste («Più tardi» nasconde il promemoria per 7 giorni).
 - **Archivio esca**: una seconda password apre un archivio innocuo; le note vere restano invisibili. Protegge da chi guarda lo schermo, non da un'analisi forense dei file.
 - **Note ad autodistruzione** a un'ora scelta, su tutti i dispositivi; **scadenza dei file `.scnote`**.
 - **Controllo violazioni** con Have I Been Pwned (k-anonymity: escono solo 5 caratteri dell'impronta SHA-1).
