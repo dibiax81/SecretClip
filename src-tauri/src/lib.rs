@@ -242,6 +242,9 @@ async fn folder_op(op: String, dir: String, name: Option<String>, text: Option<S
             "read" => folder::read(&dir, &name).map(serde_json::Value::String),
             "write" => folder::write(&dir, &name, &text.unwrap_or_default()).map(|_| serde_json::Value::Null),
             "remove" => folder::remove(&dir, &name).map(|_| serde_json::Value::Null),
+            // vault files (.secretclip): `dir` is the full path of the file
+            "vault-read" => folder::read_vault(&dir).map(|t| t.map(serde_json::Value::String).unwrap_or(serde_json::Value::Null)),
+            "vault-write" => folder::write_vault(&dir, &text.unwrap_or_default()).map(|_| serde_json::Value::Null),
             _ => Err("unknown operation".into()),
         }
     })

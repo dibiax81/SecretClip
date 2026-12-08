@@ -16,6 +16,11 @@ const GRAPH = 'https://graph.microsoft.com/v1.0';
 const APPROOT = `${GRAPH}/me/drive/special/approot`;
 export const DEFAULT_TENANT = 'common';            // personal + work/school accounts
 export const DEFAULT_SCOPE = 'Files.ReadWrite.AppFolder';
+/** Subfolder of the app folder for vaults other than the first one (vaults.js); '' = the app folder itself. */
+let folder = '';
+export function setFolder(f) { folder = f || ''; }
+const base = () => (folder ? `${APPROOT}:/${encodeURIComponent(folder)}:` : APPROOT);
+const pathIn = fileName => (folder ? `${encodeURIComponent(folder)}/${encodeURIComponent(fileName)}` : encodeURIComponent(fileName));
 
 const tauri = window.__TAURI__;
 export const isDesktop = !!tauri?.core?.invoke;
@@ -155,9 +160,13 @@ export function decodeName(fileName) {
 /** List the app files as { id, name, appProperties } (same shape as drive.js). */
 export async function listFiles() {
   const best = new Map();
-  let url = `${APPROOT}/children?$select=id,name,file&$top=500`;
+  let url = `${base()}/children?$select=id,name,file&$top=500`;
   while (url) {
-    const data = await (await api(url)).json();
+    let data;
+    try { data = await (await api(url)).json(); } catch (ex) {
+      if (folder && /^OneDrive 404/.test(ex.message)) return []; // the vault's subfolder does not exist yet
+      throw ex;
+    }
     for (const it of data.value || []) {
       if (!it.file) continue;
       const d = decodeName(it.name);
@@ -186,7 +195,7 @@ export async function upload(name, obj, appProperties = {}, fileId = null) {
   const body = JSON.stringify(obj);
   const headers = { 'Content-Type': 'application/json' };
   if (!fileId) {
-    const res = await api(`${APPROOT}:/${encodeURIComponent(fileName)}:/content?@microsoft.graph.conflictBehavior=replace`,
+    const res = await api(`${APPROOT}:/${pathIn(fileName)}:/content?@microsoft.graph.conflictBehavior=replace`,
       { method: 'PUT', headers, body });
     return (await res.json()).id;
   }

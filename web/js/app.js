@@ -28,6 +28,9 @@ import { initPaste } from './paste.js';
 import { initPalette } from './palette.js';
 import { initTasks } from './tasks.js';
 import { initRecovery } from './recovery.js';
+import { initVaults } from './vaultsui.js';
+import * as vaults from './vaults.js';
+import { vk } from './vaults.js';
 import { initViews } from './views.js';
 import { initMedia } from './media.js';
 import { initTargets } from './targets.js';
@@ -104,8 +107,8 @@ const settings = {
   /** minutes of inactivity before locking; 0 = never */
   get autolock() { const v = localStorage.getItem('sc.autolock'); return v == null ? 5 : Number(v); },
   set autolock(v) { localStorage.setItem('sc.autolock', String(v)); },
-  get driveLinked() { return localStorage.getItem('sc.driveLinked') === '1'; },
-  set driveLinked(v) { localStorage.setItem('sc.driveLinked', v ? '1' : '0'); },
+  get driveLinked() { return localStorage.getItem(vk('sc.driveLinked')) === '1'; },
+  set driveLinked(v) { localStorage.setItem(vk('sc.driveLinked'), v ? '1' : '0'); },
   get clientSecret() { return drive.builtinClient ? drive.builtinClient.clientSecret : localStorage.getItem('sc.clientSecret') || ''; },
   set clientSecret(v) { localStorage.setItem('sc.clientSecret', v.trim()); },
   // Microsoft OneDrive: client embedded in the build (desktop) or typed in; tenant/permission can be
@@ -880,11 +883,11 @@ document.addEventListener('keydown', e => {
 /* ---------- sub-pages (OneNote): note.parentId = id of the parent note ----------
  * Without a search, children are listed right under their parent, indented, and can be collapsed.
  * A child whose parent is not in the list (other notebook, trash, filtered out) is shown at the top level. */
-function collapsedNotes() { try { return new Set(JSON.parse(localStorage.getItem('sc.collapsedNotes') || '[]')); } catch { return new Set(); } }
+function collapsedNotes() { try { return new Set(JSON.parse(localStorage.getItem(vk('sc.collapsedNotes')) || '[]')); } catch { return new Set(); } }
 function toggleNoteKids(id) {
   const c = collapsedNotes();
   c.has(id) ? c.delete(id) : c.add(id);
-  try { localStorage.setItem('sc.collapsedNotes', JSON.stringify([...c])); } catch { /* storage not available */ }
+  try { localStorage.setItem(vk('sc.collapsedNotes'), JSON.stringify([...c])); } catch { /* storage not available */ }
   renderList();
 }
 function treeOrder(items) {
@@ -1060,11 +1063,11 @@ function nbFlat() {
   walk(null, 0);
   return out;
 }
-function collapsedNbs() { try { return new Set(JSON.parse(localStorage.getItem('sc.collapsed') || '[]')); } catch { return new Set(); } }
+function collapsedNbs() { try { return new Set(JSON.parse(localStorage.getItem(vk('sc.collapsed')) || '[]')); } catch { return new Set(); } }
 function toggleNb(id) {
   const c = collapsedNbs();
   c.has(id) ? c.delete(id) : c.add(id);
-  localStorage.setItem('sc.collapsed', JSON.stringify([...c]));
+  localStorage.setItem(vk('sc.collapsed'), JSON.stringify([...c]));
   renderSidebar();
 }
 
@@ -1075,7 +1078,7 @@ async function addNb(parentId = null) {
   const used = new Set(notebooks().map(nbBase));
   const color = NB_COLORS.find(c => !used.has(c)) || NB_COLORS[notebooks().length % NB_COLORS.length];
   const nb = await saveItem({ id: C.randomId(), type: 'notebook', name: name.trim(), parentId: parentId || null, color });
-  if (parentId) { const c = collapsedNbs(); c.delete(parentId); localStorage.setItem('sc.collapsed', JSON.stringify([...c])); }
+  if (parentId) { const c = collapsedNbs(); c.delete(parentId); localStorage.setItem(vk('sc.collapsed'), JSON.stringify([...c])); }
   state.currentNb = nb.id;
   renderAll();
 }
@@ -1351,9 +1354,9 @@ async function createNote({ title = '', html = '', tags = [], notebookId, open =
   finally { if (open) setEditorBusy(false); }
 }
 /** Recently opened notes (ids only, for the command palette and the home page). */
-function recentIds() { try { return JSON.parse(localStorage.getItem('sc.recent') || '[]').filter(id => state.items.get(id)?.type === 'note' && !state.items.get(id).trashedAt); } catch { return []; } }
+function recentIds() { try { return JSON.parse(localStorage.getItem(vk('sc.recent')) || '[]').filter(id => state.items.get(id)?.type === 'note' && !state.items.get(id).trashedAt); } catch { return []; } }
 function pushRecent(id) {
-  try { localStorage.setItem('sc.recent', JSON.stringify([id, ...recentIds().filter(x => x !== id)].slice(0, 20))); } catch { /* storage not available */ }
+  try { localStorage.setItem(vk('sc.recent'), JSON.stringify([id, ...recentIds().filter(x => x !== id)].slice(0, 20))); } catch { /* storage not available */ }
 }
 /** Replace the content of a note that is NOT open in the editor (honours its protection). */
 async function setNoteHtml(id, html) {
@@ -2290,6 +2293,7 @@ function updateSyncStatus(text) {
 }
 
 function scheduleSync() {
+  for (const f of ext.onChange || []) f(); // e.g. the vault file (vaultsui.js)
   if (!cloud.isConnected()) return;
   clearTimeout(state.syncTimer);
   state.syncTimer = setTimeout(doSync, 4000);
@@ -2960,13 +2964,13 @@ async function askNotificationPermission() {
   if (Notification.permission === 'denied') toast(T('Le notifiche sono bloccate nel browser: il promemoria comparirà solo dentro l\'app'), 6000);
 }
 
-const notifiedMap = () => { try { return JSON.parse(localStorage.getItem('sc.remNotified') || '{}'); } catch { return {}; } };
-function markNotified(id, at) { const m = notifiedMap(); m[id] = at; localStorage.setItem('sc.remNotified', JSON.stringify(m)); }
-function unmarkNotified(id) { const m = notifiedMap(); delete m[id]; localStorage.setItem('sc.remNotified', JSON.stringify(m)); }
+const notifiedMap = () => { try { return JSON.parse(localStorage.getItem(vk('sc.remNotified')) || '{}'); } catch { return {}; } };
+function markNotified(id, at) { const m = notifiedMap(); m[id] = at; localStorage.setItem(vk('sc.remNotified'), JSON.stringify(m)); }
+function unmarkNotified(id) { const m = notifiedMap(); delete m[id]; localStorage.setItem(vk('sc.remNotified'), JSON.stringify(m)); }
 function saveReminderSchedule() {
   if (!state.key) return;
   const list = notes().filter(n => n.remindAt && !n.reminderDone).map(n => [n.id, n.remindAt]);
-  localStorage.setItem('sc.remSched', JSON.stringify(list));
+  localStorage.setItem(vk('sc.remSched'), JSON.stringify(list));
 }
 
 async function notify(title, body, noteId) {
@@ -2997,7 +3001,7 @@ function checkReminders() {
     }
   } else {
     let sched = [];
-    try { sched = JSON.parse(localStorage.getItem('sc.remSched') || '[]'); } catch { /* empty */ }
+    try { sched = JSON.parse(localStorage.getItem(vk('sc.remSched')) || '[]'); } catch { /* empty */ }
     for (const [id, at] of sched) {
       if (at > now || done[id] === at) continue;
       markNotified(id, at);
@@ -3536,6 +3540,7 @@ const api = {
   addBanner: f => (ext.banners ||= []).push(f),
   onLock: f => (ext.onLock ||= []).push(f),
   onUnlock: f => (ext.onUnlock ||= []).push(f),
+  onChange: f => (ext.onChange ||= []).push(f),
   addInsertItems: f => (ext.insertItems ||= []).push(f),
   settingsBox: () => $('#dlg-settings form'),
   afterUnlock: () => afterUnlock(), smsg: t => smsg(t), ext, db, syncSpaces: o => syncSpaces(o), reload: async () => { await loadItems(); renderAll(); }, copy: t => secureClip.copyText(t), renderExtras: () => { for (const f of ext.onNoteRender || []) f(); }, restoreFrom: p => restoreFrom(p), cloud, filestore, updateSyncStatus: t => updateSyncStatus(t), indexImages: (id, imgs) => indexImages(id, imgs), selectedImage: () => selectedImg, moveNote, nbColor, inlineAttImages, showAttImages, purgeNote, renderNoteBanners, conflictCopies,
@@ -3575,6 +3580,7 @@ const api = {
 ext.palette = initPalette(api);
 ext.tasks = initTasks(api);
 ext.recovery = initRecovery(api);
+ext.vaults = initVaults(api);
 ext.views = initViews(api);
 ext.media = initMedia(api);
 ext.targets = initTargets(api);

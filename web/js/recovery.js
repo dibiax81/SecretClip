@@ -7,6 +7,7 @@
 import { t as T, tp as Tp, locale } from './i18n.js';
 import { icon } from './icons.js';
 import { readQr } from './vault-extras.js';
+import { vk } from './vaults.js';
 
 let qrMod;
 const loadQrGen = () => (qrMod ||= import('../vendor/qrcode/qrcode.mjs').then(m => m.default));
@@ -144,7 +145,7 @@ export function initRecovery(api) {
   /* ---------- nudges: offer the kit right after the vault is created, and a sidebar reminder until it exists ----------
    * A forgotten password without a kit means the notes are lost for good, and the kit is easy to overlook in the
    * settings. "Later" in the sidebar hides the reminder for 7 days on this device. Never shown inside the decoy vault. */
-  const SNOOZE_KEY = 'secretclip.recoveryNudgeSnooze';
+  const SNOOZE_KEY = vk('secretclip.recoveryNudgeSnooze');
   const snoozedUntil = () => { try { return Number(localStorage.getItem(SNOOZE_KEY)) || 0; } catch { return 0; } };
   const snooze = days => { try { localStorage.setItem(SNOOZE_KEY, String(Date.now() + days * 86_400_000)); } catch { /* storage unavailable */ } refreshNudge(); };
   const nudge = el('div', { class: 'rec-nudge', hidden: true, role: 'status' },

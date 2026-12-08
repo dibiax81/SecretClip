@@ -17,6 +17,16 @@ them to the release: `SecretClip_<version>_universal.dmg` (macOS), the Windows i
 Without a tag, *Actions → Build Windows / Build macOS / Build Linux → Run workflow* gives the same files as artifacts.
 Linux: `SecretClip_<version>_amd64.AppImage` and `.deb`.
 
+## What's new in 0.5.0
+- **Several vaults on the same device** (lock screen → *vault ▾*): each with its own password, recovery kit, notes and
+  sync. In the cloud every vault has its own **subfolder** (the first vault keeps the root, so nothing changes for
+  existing installations). Switching vault reloads the app: nothing decrypted carries over.
+- **Vault files (`.secretclip`)**: a vault can live in a file you choose (desktop app: any folder; browser: Chrome/Edge),
+  updated a few seconds after every change. Copy it, keep it on a USB stick or in a synced folder and open it on another
+  device with *Open vault file…*; if two copies were changed, the newest version of each note wins.
+- **Recovery kit offered right away**: just after the vault is created, and a sidebar reminder until it exists.
+- **Open a backup on a new device**: *Open a backup saved on this device…* on the first screen.
+
 ## What's new in 0.4.1
 - **Public repository**, released under the **GNU AGPL-3.0** license (see [License](#license)).
 - **Plain "Sign in with Microsoft"** for OneDrive in the desktop builds: the app client is built in, nothing to
@@ -371,6 +381,8 @@ web/                  the app itself (identical for desktop and web)
   js/drive.js         OAuth (GIS on the web, native commands on desktop) + Drive REST v3
   js/onedrive.js      Microsoft sign-in (PKCE) + Graph app folder, metadata in the file name
   js/cloud.js         chosen service (Google Drive / OneDrive)
+  js/vaults.js        list of the vaults on this device (database, cloud folder, file)
+  js/vaultsui.js      vault switcher, .secretclip vault files
   js/sync.js          last-writer-wins sync, conflicts, tombstones
   js/blocks.js        block editing (handle, selection, dragging, undo)
   js/links.js         automatic links and the link context menu

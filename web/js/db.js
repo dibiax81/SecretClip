@@ -1,8 +1,11 @@
 // SecretClip — local store on IndexedDB.
 // It holds ONLY encrypted data: vault metadata (salt + encrypted master key)
 // and records { id, iv, ct, updatedAt, deleted, dirty }.
-// The main vault lives in the "secretclip" database; every shared notebook (spaces.js) has its own
-// database "secretclip-space-<id>" with the same shape, so the same sync code works on both.
+// The vault in use lives in its own database (vaults.js: "secretclip" for the first vault,
+// "secretclip-v-<id>" for the others); every shared notebook (spaces.js) has its own database
+// "secretclip-space-<id>" with the same shape, so the same sync code works on all of them.
+
+import { current as currentVault } from './vaults.js';
 
 const DB_VERSION = 1;
 
@@ -64,7 +67,7 @@ function reqP(req) {
   });
 }
 
-const main = makeDb('secretclip');
+const main = makeDb(currentVault().db); // fixed for the page: switching vault reloads it
 export const getMeta = main.getMeta;
 export const setMeta = main.setMeta;
 export const delMeta = main.delMeta;

@@ -210,3 +210,26 @@ dialog.ink-dlg[open], dialog.scan-dlg[open], dialog.clip-dlg[open] { display: fl
 .rec-nudge-text { display: flex; gap: 8px; align-items: flex-start; }
 .rec-nudge-text svg { flex: none; margin-top: 1px; }
 .rec-nudge-actions { display: flex; gap: 6px; justify-content: flex-end; }
+
+/* several vaults (vaultsui.js) */
+.vault-switch { align-self: center; font-size: 13px; padding: 6px 12px; gap: 6px; border-radius: 999px; max-width: 100%; }
+.vault-switch span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+.vaults-dlg { width: min(520px, 94vw); }
+.vault-rows { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 14px; max-height: 50vh; overflow: auto; }
+.vault-row { display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--panel-2, transparent); color: var(--fg); width: 100%; }
+.vault-row:hover { border-color: var(--line-2, var(--accent)); }
+.vault-row.current { border-color: var(--accent); background: var(--accent-soft, transparent); }
+.vault-row-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.vault-row-main small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vault-row-tag { font-size: 11px; color: var(--accent); font-weight: 600; }
+.vault-actions { flex-wrap: wrap; gap: 8px; }
+.vault-manage { margin: 12px 0 4px; font-size: 13px; }
+.vault-manage summary { cursor: pointer; color: var(--muted); }
+.vault-manage .row { margin-top: 8px; gap: 8px; }
+.vault-file-card { justify-content: flex-start; gap: 10px; text-align: left; padding: 9px 12px; border: none; border-radius: 16px;
+  background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); color: var(--fg); }
+.vault-file-card[hidden] { display: none; }
+.vault-file-card .sync-text { display: flex; flex-direction: column; min-width: 0; }
+.vault-file-card b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.vault-file-card .sync-status.err { color: var(--danger); }

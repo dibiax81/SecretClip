@@ -58,6 +58,7 @@ function webdav(cfg) {
   const url = name => base + encodeURIComponent(name);
   return {
     async test() {
+      if (cfg.parent) await webdav({ ...cfg, url: cfg.parent, parent: null }).test(); // the vault subfolder lives inside it
       const r = await http('PROPFIND', base, { headers: { ...auth, Depth: '0' } });
       if (r.status === 404) ok(await http('MKCOL', base, { headers: auth }), 'WebDAV MKCOL');
       else if (r.status === 401 || r.status === 403) throw new Error(T('WebDAV: utente o password errati ({0})', r.status));
@@ -116,6 +117,11 @@ async function browserDir(interactive) {
   if (perm !== 'granted') throw new Error('DRIVE_AUTH');
   return dirHandle;
 }
+/** The chosen folder, or the vault's subfolder inside it (created on first use). */
+async function browserDirFor(cfg, interactive) {
+  const d = await browserDir(interactive);
+  return cfg.sub ? d.getDirectoryHandle(cfg.sub, { create: true }) : d;
+}
 const SAFE_NAME = /^[A-Za-z0-9._@=-]{1,200}\.json$/;
 function folder(cfg) {
   if (isDesktop) {
@@ -129,19 +135,19 @@ function folder(cfg) {
     };
   }
   return {
-    async test(interactive) { await browserDir(interactive); },
+    async test(interactive) { await browserDirFor(cfg, interactive); },
     async list() {
-      const d = await browserDir(false), out = [];
+      const d = await browserDirFor(cfg, false), out = [];
       for await (const [name, h] of d.entries()) if (h.kind === 'file' && SAFE_NAME.test(name)) out.push(name);
       return out;
     },
-    async read(name) { const d = await browserDir(false); return (await (await d.getFileHandle(name)).getFile()).text(); },
+    async read(name) { const d = await browserDirFor(cfg, false); return (await (await d.getFileHandle(name)).getFile()).text(); },
     async write(name, text) {
-      const d = await browserDir(false);
+      const d = await browserDirFor(cfg, false);
       const w = await (await d.getFileHandle(name, { create: true })).createWritable();
       await w.write(text); await w.close(); // the browser writes to a temporary file and swaps it in on close
     },
-    async remove(name) { const d = await browserDir(false); try { await d.removeEntry(name); } catch (ex) { if (ex.name !== 'NotFoundError') throw ex; } },
+    async remove(name) { const d = await browserDirFor(cfg, false); try { await d.removeEntry(name); } catch (ex) { if (ex.name !== 'NotFoundError') throw ex; } },
   };
 }
 
@@ -213,12 +219,27 @@ function s3(cfg) {
   return api;
 }
 
+/* ---------- subfolder of the vault in use (vaults.js) ---------- */
+let vaultFolder = '';
+export function setVaultFolder(f) { vaultFolder = f || ''; }
+function inFolder(kind, cfg, sub) {
+  if (!sub) return cfg;
+  if (kind === 'webdav') return { ...cfg, parent: cfg.url, url: cfg.url.replace(/\/*$/, '/') + encodeURIComponent(sub) + '/' };
+  if (kind === 's3') return { ...cfg, prefix: [(cfg.prefix || 'SecretClip').replace(/^\/+|\/+$/g, ''), sub].filter(Boolean).join('/') };
+  if (kind === 'folder') {
+    if (!isDesktop) return { ...cfg, sub };
+    const sep = cfg.path?.includes('\\') && !cfg.path.includes('/') ? '\\' : '/';
+    return { ...cfg, path: cfg.path.replace(/[\\/]+$/, '') + sep + sub };
+  }
+  return cfg;
+}
+
 /* ---------- the cloud.js interface on top of a backend ---------- */
 const BACKENDS = { webdav, folder, s3 };
 /** Store object with the same interface as drive.js / onedrive.js. */
 export function makeStore(kind, cfgOverride = null) {
   let connected = false;
-  const be = () => BACKENDS[kind](cfgOverride || getConfig(kind));
+  const be = () => BACKENDS[kind](cfgOverride || inFolder(kind, getConfig(kind), vaultFolder));
   return {
     kind,
     label: () => T(KINDS[kind].label),

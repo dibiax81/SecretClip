@@ -17,6 +17,18 @@ alla release: `SecretClip_<versione>_universal.dmg` (macOS), gli installer Windo
 Senza tag, *Actions → Build Windows / Build macOS / Build Linux → Run workflow* produce gli stessi file come artifact.
 Linux: `SecretClip_<versione>_amd64.AppImage` e `.deb`.
 
+## Novità della 0.5.0
+- **Più archivi sullo stesso dispositivo** (schermata di blocco → *archivio ▾*): ognuno con la sua password, il suo kit
+  di recupero, le sue note e la sua sincronizzazione. Nel cloud ogni archivio ha una sua **sottocartella** (il primo
+  archivio resta nella cartella principale, quindi per chi aggiorna non cambia nulla). Cambiare archivio ricarica l'app:
+  niente di decifrato passa da un archivio all'altro.
+- **File archivio (`.secretclip`)**: un archivio può vivere in un file scelto da te (app desktop: qualsiasi cartella;
+  browser: Chrome/Edge), aggiornato pochi secondi dopo ogni modifica. Copialo, tienilo su una chiavetta o in una
+  cartella sincronizzata e aprilo su un altro dispositivo con *Apri file archivio…*; se due copie sono state modificate,
+  per ogni nota vince la versione più recente.
+- **Kit di recupero proposto subito**: appena creato l'archivio, e un promemoria nella barra laterale finché non esiste.
+- **Aprire un backup su un dispositivo nuovo**: *Apri un backup salvato su questo dispositivo…* nella schermata iniziale.
+
 ## Novità della 0.4.1
 - **Repository pubblico**, rilasciato con licenza **GNU AGPL-3.0** (vedi [Licenza](#licenza)).
 - **"Accedi con Microsoft" semplice** per OneDrive nelle build desktop: il client dell'app è incorporato, niente da
@@ -368,6 +380,8 @@ web/                  l'app vera e propria (identica per desktop e web)
   js/drive.js         OAuth (GIS sul web, comandi nativi su desktop) + Drive REST v3
   js/onedrive.js      accesso Microsoft (PKCE) + cartella app Graph, metadati nel nome file
   js/cloud.js         servizio scelto (Google Drive / OneDrive)
+  js/vaults.js        elenco degli archivi del dispositivo (database, cartella cloud, file)
+  js/vaultsui.js      scelta dell'archivio, file archivio .secretclip
   js/sync.js          sincronizzazione last-writer-wins, conflitti, tombstone
   js/blocks.js        editing a blocchi (maniglia, selezione, trascinamento, annulla)
   js/links.js         link automatici e menu contestuale dei link

@@ -82,6 +82,46 @@ pub fn exists(dir: &str) -> bool {
     Path::new(dir).is_dir()
 }
 
+/// Vault files: one ".secretclip" file chosen by the user with the open/save dialog (see vaults.js).
+/// Only absolute paths with that extension are accepted, so the command can't touch any other file.
+pub fn vault_path(path: &str) -> Result<PathBuf, String> {
+    let p = PathBuf::from(path);
+    if !p.is_absolute() {
+        return Err("the vault file must be an absolute path".into());
+    }
+    let ok = p.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("secretclip")).unwrap_or(false);
+    if !ok || p.file_name().is_none() {
+        return Err("only .secretclip files can be opened or saved".into());
+    }
+    Ok(p)
+}
+
+/// Contents of a vault file, or None if it does not exist (yet).
+pub fn read_vault(path: &str) -> Result<Option<String>, String> {
+    match fs::read_to_string(vault_path(path)?) {
+        Ok(t) => Ok(Some(t)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Written to a temporary file next to it and renamed: never a half-written vault file.
+pub fn write_vault(path: &str, text: &str) -> Result<(), String> {
+    let target = vault_path(path)?;
+    let dir = target.parent().ok_or("no parent folder")?;
+    let name = target.file_name().and_then(|n| n.to_str()).ok_or("invalid file name")?;
+    let tmp = dir.join(format!(".{}.tmp", name));
+    {
+        let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
+        f.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
+        f.sync_all().map_err(|e| e.to_string())?;
+    }
+    fs::rename(&tmp, &target).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        e.to_string()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,6 +147,22 @@ mod tests {
         remove(dir, "item-x@updatedAt=5.json").unwrap();
         remove(dir, "item-x@updatedAt=5.json").unwrap();
         assert!(list(dir).unwrap().is_empty());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn vault_file() {
+        assert!(vault_path("relative.secretclip").is_err());
+        let d = std::env::temp_dir().join(format!("sc-vault-test-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let bad = d.join("notes.txt");
+        assert!(vault_path(bad.to_str().unwrap()).is_err());
+        let f = d.join("My vault.SecretClip");
+        let p = f.to_str().unwrap();
+        assert_eq!(read_vault(p).unwrap(), None);
+        write_vault(p, "{\"app\":\"secretclip\"}").unwrap();
+        write_vault(p, "{\"app\":\"secretclip\",\"v\":2}").unwrap();
+        assert_eq!(read_vault(p).unwrap().unwrap(), "{\"app\":\"secretclip\",\"v\":2}");
         let _ = fs::remove_dir_all(&d);
     }
 }
