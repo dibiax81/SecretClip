@@ -1,7 +1,9 @@
 [package]
 name = "secretclip"
-version = "0.4.0"
+version = "0.4.1"
 description = "SecretClip — encrypted notes"
+license = "AGPL-3.0-only"
+repository = "https://github.com/dibiax81/SecretClip"
 edition = "2021"
 rust-version = "1.80"
 

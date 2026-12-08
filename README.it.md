@@ -15,6 +15,14 @@ alla release: `SecretClip_<versione>_universal.dmg` (macOS), gli installer Windo
 Senza tag, *Actions → Build Windows / Build macOS / Build Linux → Run workflow* produce gli stessi file come artifact.
 Linux: `SecretClip_<versione>_amd64.AppImage` e `.deb`.
 
+## Novità della 0.4.1
+- **Repository pubblico**, rilasciato con licenza **GNU AGPL-3.0** (vedi [Licenza](#licenza)).
+- **"Accedi con Microsoft" semplice** per OneDrive nelle build desktop: il client dell'app è incorporato, niente da
+  configurare (account personali e Microsoft 365; alcune organizzazioni richiedono il consenso dell'amministratore).
+- Informativa sulla privacy aggiornata (OneDrive, WebDAV/S3/cartella, controllo password violate, modelli vocali,
+  web clipper).
+- Licenze di terze parti raccolte in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
 ## Novità della 0.4.0
 
 Ispirate a Joplin, Evernote e OneNote.
@@ -106,7 +114,7 @@ Poi compila. La prima compilazione richiede 5-10 minuti, quelle successive meno 
 Durante lo sviluppo: `npm run dev` apre l'app e la ricarica a ogni modifica dei file in `web/`.
 
 ### Oppure compilare su GitHub (niente da installare)
-Carica il progetto in un repository GitHub (anche privato), apri **Actions → Build Windows → Run workflow**.
+Fai un fork del repository (o carica il progetto in un tuo repository, anche privato), apri **Actions → Build Windows → Run workflow**.
 Dopo circa 10 minuti scarichi l'artifact `SecretClip-windows` con exe e installer.
 
 ### Differenze rispetto alla versione web
@@ -395,9 +403,10 @@ pubblica, quindi la funzione è attiva solo nelle build fatte con la tua chiave 
    variabile `UPDATER_ENDPOINT`, un indirizzo **pubblico** come `https://esempio.it/secretclip/latest-{{target}}.json`
    (`{{target}}` diventa `windows`, `darwin` o `linux`).
 3. A ogni tag `v*` i workflow allegano alla release `latest-windows.json`, `latest-darwin.json`, `latest-linux.json` e i
-   file `.sig`. Il repository è privato, quindi l'app non può scaricare da lì: pubblica quei file e gli installer dove
-   punta `UPDATER_ENDPOINT` (per esempio il repository pubblico `secretclip-site`) e imposta la variabile
-   `UPDATER_DOWNLOAD_BASE` con l'indirizzo degli installer (predefinito: le release di GitHub).
+   file `.sig`. Il repository è pubblico, quindi le release possono fare direttamente da fonte degli aggiornamenti:
+   `UPDATER_ENDPOINT` = `https://github.com/dibiax81/SecretClip/releases/latest/download/latest-{{target}}.json`
+   (lascia vuota `UPDATER_DOWNLOAD_BASE`: il predefinito sono le release di GitHub). Fork o copie private possono
+   invece pubblicare quei file altrove e far puntare lì `UPDATER_ENDPOINT` / `UPDATER_DOWNLOAD_BASE`.
 
 Senza queste impostazioni il pulsante *Impostazioni → App desktop → Cerca aggiornamenti* avvisa che non sono attivi.
 
@@ -444,3 +453,18 @@ Senza queste impostazioni il pulsante *Impostazioni → App desktop → Cerca ag
   FLAG_SECURE per bloccare screenshot e anteprime nelle app recenti.
 
 Il formato dei dati (vault.json + item-*.json) resta identico su tutte e tre le piattaforme, quindi la sincronizzazione funziona tra tutte.
+
+## Licenza
+Copyright (C) 2026 dibiax81
+
+SecretClip è software libero: puoi ridistribuirlo e/o modificarlo secondo i termini della
+**GNU Affero General Public License v3.0** pubblicata dalla Free Software Foundation (vedi [`LICENSE`](LICENSE)).
+Se distribuisci una versione modificata, o la offri ad altri tramite rete, devi renderne disponibile il codice
+sorgente con la stessa licenza.
+
+È distribuito **senza alcuna garanzia**, nemmeno implicita di commerciabilità o di idoneità a uno scopo particolare.
+In particolare: SecretClip cifra le note con la tua password e **una password dimenticata non è recuperabile** da
+nessuno. Conserva il kit di recupero e fai backup regolari.
+
+Componenti di terze parti e relative licenze: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Informativa sulla privacy: https://dibiax81.github.io/secretclip-site/privacy.html

@@ -15,6 +15,13 @@ them to the release: `SecretClip_<version>_universal.dmg` (macOS), the Windows i
 Without a tag, *Actions → Build Windows / Build macOS / Build Linux → Run workflow* gives the same files as artifacts.
 Linux: `SecretClip_<version>_amd64.AppImage` and `.deb`.
 
+## What's new in 0.4.1
+- **Public repository**, released under the **GNU AGPL-3.0** license (see [License](#license)).
+- **Plain "Sign in with Microsoft"** for OneDrive in the desktop builds: the app client is built in, nothing to
+  configure (personal accounts and Microsoft 365; some organizations require admin consent).
+- Updated privacy policy (OneDrive, WebDAV/S3/folder, password breach check, speech models, web clipper).
+- Third-party licenses collected in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
 ## What's new in 0.4.0
 
 Inspired by Joplin, Evernote and OneNote.
@@ -104,7 +111,7 @@ Then it builds. The first build takes 5-10 minutes, later ones less than a minut
 During development: `npm run dev` opens the app and reloads it on every change to the files in `web/`.
 
 ### Or build on GitHub (nothing to install)
-Upload the project to a GitHub repository (private is fine), open **Actions → Build Windows → Run workflow**.
+Fork the repository (or upload the project to your own, private is fine), open **Actions → Build Windows → Run workflow**.
 After about 10 minutes download the `SecretClip-windows` artifact with the exe and the installer.
 
 ### Differences from the web version
@@ -391,9 +398,10 @@ it is active only in builds made with your update signing key:
    variable `UPDATER_ENDPOINT`, a **public** address such as `https://example.org/secretclip/latest-{{target}}.json`
    (`{{target}}` becomes `windows`, `darwin` or `linux`).
 3. On each `v*` tag the workflows attach `latest-windows.json`, `latest-darwin.json`, `latest-linux.json` and the
-   `.sig` files to the release. The repository is private, so the app can't download from it: publish those files
-   and the installers where `UPDATER_ENDPOINT` points (e.g. the public `secretclip-site` repository), and set the
-   variable `UPDATER_DOWNLOAD_BASE` to the address of the installers (default: the GitHub releases).
+   `.sig` files to the release. The repository is public, so the releases can be the update source directly:
+   `UPDATER_ENDPOINT` = `https://github.com/dibiax81/SecretClip/releases/latest/download/latest-{{target}}.json`
+   (leave `UPDATER_DOWNLOAD_BASE` unset: the default is the GitHub releases). Forks or private copies can instead
+   publish those files elsewhere and point `UPDATER_ENDPOINT` / `UPDATER_DOWNLOAD_BASE` there.
 
 Without these settings the button *Settings → Desktop app → Check for updates* says updates are not active.
 
@@ -440,3 +448,18 @@ Without these settings the button *Settings → Desktop app → Check for update
   FLAG_SECURE to block screenshots and previews in the recent apps.
 
 The data format (vault.json + item-*.json) is identical on all three platforms, so sync works across all of them.
+
+## License
+Copyright (C) 2026 dibiax81
+
+SecretClip is free software: you can redistribute it and/or modify it under the terms of the
+**GNU Affero General Public License v3.0** as published by the Free Software Foundation (see [`LICENSE`](LICENSE)).
+If you distribute a modified version, or offer it to others over a network, you must make its source code
+available under the same license.
+
+It is distributed **without any warranty**, not even the implied warranty of merchantability or fitness for a
+particular purpose. In particular: SecretClip encrypts your notes with your password, and **a forgotten password
+cannot be recovered** by anyone. Keep the recovery kit and regular backups.
+
+Third-party components and their licenses: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+Privacy policy: https://dibiax81.github.io/secretclip-site/privacy.html

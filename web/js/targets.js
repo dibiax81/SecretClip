@@ -7,12 +7,12 @@ import { KINDS, available, getConfig, setConfig, pickFolder, isDesktop } from '.
 
 const FIELDS = {
   webdav: [
-    { k: 'url', label: 'Indirizzo della cartella WebDAV', ph: 'https://cloud.esempio.it/remote.php/dav/files/marco/SecretClip/' },
-    { k: 'user', label: 'Utente', ph: 'marco' },
+    { k: 'url', label: 'Indirizzo della cartella WebDAV', ph: 'https://cloud.esempio.it/remote.php/dav/files/mario/SecretClip/' },
+    { k: 'user', label: 'Utente', ph: 'mario' },
     { k: 'pass', label: 'Password (meglio una password per app)', type: 'password' },
   ],
   folder: [
-    { k: 'path', label: 'Cartella', ph: isDesktop ? 'C:\\Users\\marco\\Sync\\SecretClip' : '', desktop: true },
+    { k: 'path', label: 'Cartella', ph: isDesktop ? 'C:\\Users\\mario\\Sync\\SecretClip' : '', desktop: true },
   ],
   s3: [
     { k: 'endpoint', label: 'Endpoint', ph: 'https://s3.eu-central-1.amazonaws.com' },
