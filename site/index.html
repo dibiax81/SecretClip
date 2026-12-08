@@ -18,6 +18,14 @@
   .muted { color:var(--muted); }
   a { color:var(--accent); }
   footer { text-align:center; font-size:.9rem; }
+  details { margin-top:.6em; } summary { cursor:pointer; font-weight:600; }
+  ol { padding-left:1.3em; } li { margin:.25em 0; }
+  code { font-size:.88em; background:#8881; padding:1px 5px; border-radius:6px; }
+  .kbd { font-weight:600; }
+  .shots { display:flex; gap:12px; flex-wrap:wrap; margin:.6em 0 .2em; }
+  .shots figure { margin:0; flex:1 1 240px; }
+  .shots img { width:100%; border-radius:10px; box-shadow:0 1px 4px #0003; }
+  .shots figcaption { font-size:.85rem; color:var(--muted); text-align:center; }
 </style>
 </head>
 <body>
@@ -44,6 +52,60 @@
     or your data.</p>
     <p>It is open source (GNU AGPL-3.0): <a href="https://github.com/dibiax81/SecretClip">source code</a> ·
     <a href="https://github.com/dibiax81/SecretClip/releases/latest">download the latest version</a>.</p>
+  </section>
+
+  <section lang="it">
+    <h2>🇮🇹 Installazione su Windows: l'avviso «Windows ha protetto il PC»</h2>
+    <p>L'installer non è ancora firmato digitalmente, quindi Windows SmartScreen può mostrare un avviso
+    alla prima apertura. È normale per le app nuove e non firmate: il file non viene modificato da nessuno,
+    lo compila GitHub direttamente dal <a href="https://github.com/dibiax81/SecretClip">codice pubblico</a>.</p>
+    <ol>
+      <li>Scarica il file dalla <a href="https://github.com/dibiax81/SecretClip/releases/latest">pagina delle release</a>
+      (solo da lì).</li>
+      <li>Se il browser dice che il file «non viene scaricato comunemente»: <span class="kbd">⋯</span> →
+      <span class="kbd">Mantieni</span> → <span class="kbd">Mostra altro</span> → <span class="kbd">Mantieni comunque</span>.</li>
+      <li>Apri il file. Nella finestra blu «Windows ha protetto il PC» clicca <span class="kbd">Ulteriori informazioni</span>,
+      controlla che l'app sia <em>SecretClip</em>, poi <span class="kbd">Esegui comunque</span>.</li>
+    </ol>
+    <div class="shots">
+      <figure><img src="img/smartscreen-1.png" alt="Finestra SmartScreen: clic su More info / Ulteriori informazioni" loading="lazy"><figcaption>1 · <em>Ulteriori informazioni</em> (More info)</figcaption></figure>
+      <figure><img src="img/smartscreen-2.png" alt="Finestra SmartScreen con il pulsante Run anyway / Esegui comunque" loading="lazy"><figcaption>2 · <em>Esegui comunque</em> (Run anyway)</figcaption></figure>
+    </div>
+    <details>
+      <summary>Vuoi verificare che il file sia autentico?</summary>
+      <p>In PowerShell, nella cartella Download: <code>Get-FileHash .\SecretClip_0.4.1_x64-setup.exe</code>
+      (con il nome del file scaricato). Il codice deve coincidere con lo <code>sha256</code> mostrato accanto
+      al file nella pagina della release (maiuscole e minuscole non contano).</p>
+    </details>
+    <p class="muted">Mac: l'app non è notarizzata. La prima volta clic destro sull'app → <em>Apri</em>, oppure
+    Impostazioni di Sistema → Privacy e sicurezza → <em>Apri comunque</em>.</p>
+  </section>
+
+  <section lang="en">
+    <h2>🇬🇧 Installing on Windows: the "Windows protected your PC" warning</h2>
+    <p>The installer is not digitally signed yet, so Windows SmartScreen may show a warning the first time you
+    open it. This is normal for new, unsigned apps: nobody alters the file, GitHub builds it straight from the
+    <a href="https://github.com/dibiax81/SecretClip">public source code</a>.</p>
+    <ol>
+      <li>Download the file from the <a href="https://github.com/dibiax81/SecretClip/releases/latest">releases page</a>
+      (only from there).</li>
+      <li>If the browser says the file "isn't commonly downloaded": <span class="kbd">⋯</span> →
+      <span class="kbd">Keep</span> → <span class="kbd">Show more</span> → <span class="kbd">Keep anyway</span>.</li>
+      <li>Open the file. In the blue "Windows protected your PC" window click <span class="kbd">More info</span>,
+      check that the app is <em>SecretClip</em>, then <span class="kbd">Run anyway</span>.</li>
+    </ol>
+    <div class="shots">
+      <figure><img src="img/smartscreen-1.png" alt="SmartScreen window: click More info" loading="lazy"><figcaption>1 · <em>More info</em></figcaption></figure>
+      <figure><img src="img/smartscreen-2.png" alt="SmartScreen window with the Run anyway button" loading="lazy"><figcaption>2 · <em>Run anyway</em></figcaption></figure>
+    </div>
+    <details>
+      <summary>Want to check that the file is genuine?</summary>
+      <p>In PowerShell, in your Downloads folder: <code>Get-FileHash .\SecretClip_0.4.1_x64-setup.exe</code>
+      (use the name of the file you downloaded). The hash must match the <code>sha256</code> shown next to the
+      file on the release page (upper or lower case does not matter).</p>
+    </details>
+    <p class="muted">Mac: the app is not notarized. The first time, right-click the app → <em>Open</em>, or
+    System Settings → Privacy &amp; Security → <em>Open Anyway</em>.</p>
   </section>
 
   <footer class="muted">
